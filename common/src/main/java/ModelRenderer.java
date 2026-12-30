@@ -74,8 +74,7 @@ public final class ModelRenderer implements AutoCloseable {
             boolean active = ShaderPacks.active();
             if (current != instance || revision != instance.revision || active != usingShaders
                     || light != context.light() || overlay != context.overlay()) {
-                current = null;
-                draws.clear();
+                discard();
                 budget = CACHE_BYTES;
                 if (usingShaders && !active) {
                     textures.clearShaders();
@@ -91,6 +90,17 @@ public final class ModelRenderer implements AutoCloseable {
                 context.submit(draws.get(i));
             }
         }
+    }
+
+    private void discard() {
+        current = null;
+        for (int i = 0; i < draws.size(); i++) {
+            var cache = draws.get(i).cache;
+            if (cache != null) {
+                cache.retire();
+            }
+        }
+        draws.clear();
     }
 
     private void prepare(ModelInstance instance, RenderContext context) {
@@ -141,10 +151,11 @@ public final class ModelRenderer implements AutoCloseable {
             alpha *= 1 - 0.9f * Math.clamp(transmission, 0, 1);
         }
         long size = (long) transforms.length / 16 * (mesh.primitive().indexCount() / 3) * 4;
+        long bytes = Math.max(VertexStream.MIN_ALLOCATION, size * VertexStream.MAX_STRIDE);
         VertexStream.Cache cache = null;
         if (mesh.primitive().topology() == Model.Topology.TRIANGLES && vertices == mesh.vertices()
-                && size >= 512 && size <= budget / VertexStream.MAX_STRIDE) {
-            budget -= (int) size * VertexStream.MAX_STRIDE;
+                && instance.animation() == -1 && size > 0 && bytes <= budget) {
+            budget -= (int) bytes;
             cache = new VertexStream.Cache((int) size);
         }
         var texture = packed == null
@@ -176,6 +187,9 @@ public final class ModelRenderer implements AutoCloseable {
                 VertexStream stream = cache != null && target instanceof VertexStream writer ? writer : null;
                 int start = stream == null ? -1 : stream.completedVertices();
                 byte[] cached = start >= 0 ? cache.lookup(stream, pose) : null;
+                if (start == 0 && stream instanceof VertexStream.Recorder builder) {
+                    builder.capture(cache);
+                }
                 if (cached != null && stream.entityStride() == VertexStream.STRIDE) {
                     stream.appendQuads(cached);
                     return;
@@ -278,8 +292,7 @@ public final class ModelRenderer implements AutoCloseable {
         }
         RenderSystem.assertOnRenderThread();
         closed = true;
-        current = null;
-        draws.clear();
+        discard();
         textures.close();
     }
 }

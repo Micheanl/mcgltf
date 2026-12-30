@@ -31,6 +31,7 @@ java_binary(
         neverlink = True,
     )
     for library in [
+        "mixin_extras",
         "iris",
         "iris_26_3",
         "aetherium_26_3",

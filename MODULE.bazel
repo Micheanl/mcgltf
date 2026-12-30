@@ -127,3 +127,10 @@ http_file(
     sha256 = "17405c9c26516273e6f82d2f60f6d2ab6e2ac5c4a7adaacf2b800b5c6af2bb17",
     url = "https://github.com/HighDelay/aetherium/releases/download/0.1.6/aetherium-0.1.6%2Bmc26.4-fabric.jar",
 )
+
+http_file(
+    name = "mixin_extras",
+    downloaded_file_path = "mixinextras.jar",
+    sha256 = "6a2c6f39f285348635ba1e0e914d066fe718c207e220a49012e8b347cb27fbda",
+    url = "https://repo.maven.apache.org/maven2/io/github/llamalad7/mixinextras-common/0.4.1/mixinextras-common-0.4.1.jar",
+)

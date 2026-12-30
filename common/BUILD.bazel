@@ -18,6 +18,8 @@ AETHERIUM = {
     "26.4.1": ["//game:aetherium_26_4"],
 }
 
+DEVICE_BUFFERS = RELEASES.keys()[RELEASES.keys().index("1.21.5"):RELEASES.keys().index("26.2")]
+
 PIXEL_ACCESS = RELEASES.keys()[:RELEASES.keys().index("1.21.5")]
 
 [
@@ -33,6 +35,9 @@ PIXEL_ACCESS = RELEASES.keys()[:RELEASES.keys().index("1.21.5")]
                 "ModelTextures",
                 "VertexStorage",
                 "EntityVertices",
+                "StaticGeometry",
+                "StagedMeshes",
+                "DrawBuffer",
             ] + (["ImagePixels"] if game in PIXEL_ACCESS else []),
             "injectors": {"defaultRequire": 1},
         })],
@@ -58,7 +63,7 @@ PIXEL_ACCESS = RELEASES.keys()[:RELEASES.keys().index("1.21.5")]
         deps = [
             "//game:" + game,
             "//game:iris_26_3" if game == "26.3" else "//game:iris",
-        ] + AETHERIUM.get(game, []),
+        ] + AETHERIUM.get(game, []) + (["//game:mixin_extras"] if game in DEVICE_BUFFERS else []),
     )
     for game, release in RELEASES.items()
 ]
