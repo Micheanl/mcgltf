@@ -40,13 +40,13 @@ write_file(
     content = [
         'id = "micheanl.mcgltf"',
         'name = "MCglTF"',
-        'version = "0.0.1"',
+        'version = "0.0.2"',
         'engines.openidea = "^1.19"',
         'description = "Build, run and profile MCglTF clients with Bazel."',
         'license = "MIT"',
         'categories = ["tools"]',
         "[capabilities]",
-        'required = ["process:bazel"]',
+        'optional = ["process:bazel"]',
         "[capabilities.reasons]",
         '"process:bazel" = "Start the selected MCglTF build or client from the Run menu."',
     ] + [
