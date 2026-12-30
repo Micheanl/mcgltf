@@ -31,6 +31,8 @@ PIXEL_ACCESS = RELEASES.keys()[:RELEASES.keys().index("1.21.5")]
             "compatibilityLevel": "JAVA_" + str(release.java),
             "client": [
                 "ModelTextures",
+                "VertexStorage",
+                "EntityVertices",
             ] + (["ImagePixels"] if game in PIXEL_ACCESS else []),
             "injectors": {"defaultRequire": 1},
         })],

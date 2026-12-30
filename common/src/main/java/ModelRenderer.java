@@ -15,6 +15,7 @@ import org.joml.Vector3f;
 public final class ModelRenderer implements AutoCloseable {
     enum Pass { OPAQUE, TWO_SIDED, BLENDED, UNLIT, EMISSION }
 
+    private static final int CACHE_BYTES = 16 << 20;
     private static final AtomicLong NEXT_ID = new AtomicLong();
     private static final int FULL_BRIGHT = 0x00f000f0;
     private static final int[] SRGB = colors();
@@ -24,6 +25,7 @@ public final class ModelRenderer implements AutoCloseable {
     private final ArrayList<Draw> draws = new ArrayList<>();
     private ModelInstance current;
     private long revision;
+    private int budget;
     private int light;
     private int overlay;
     private boolean usingShaders;
@@ -74,6 +76,7 @@ public final class ModelRenderer implements AutoCloseable {
                     || light != context.light() || overlay != context.overlay()) {
                 current = null;
                 draws.clear();
+                budget = CACHE_BYTES;
                 if (usingShaders && !active) {
                     textures.clearShaders();
                 }
@@ -137,13 +140,20 @@ public final class ModelRenderer implements AutoCloseable {
         if (packed == null) {
             alpha *= 1 - 0.9f * Math.clamp(transmission, 0, 1);
         }
+        long size = (long) transforms.length / 16 * (mesh.primitive().indexCount() / 3) * 4;
+        VertexStream.Cache cache = null;
+        if (mesh.primitive().topology() == Model.Topology.TRIANGLES && vertices == mesh.vertices()
+                && size >= 512 && size <= budget / VertexStream.MAX_STRIDE) {
+            budget -= (int) size * VertexStream.MAX_STRIDE;
+            cache = new VertexStream.Cache((int) size);
+        }
         var texture = packed == null
                 ? textures.vanilla(model, image, emission ? 0 : alphaMode, surface, base)
                 : packed;
         float red = surface.getFloat(factor) * strength;
         float green = surface.getFloat(factor + 4) * strength;
         float blue = surface.getFloat(factor + 8) * strength;
-        var draw = new Draw(texture, pass, this, instance, mesh, vertices, transforms,
+        var draw = new Draw(cache, texture, pass, this, instance, mesh, vertices, transforms,
                 red, green, blue, alpha, alphaMode == 2, tint(red, green, blue, alpha, -1L),
                 surface.getFloat(map), surface.getFloat(map + 4),
                 surface.getFloat(map + 8), surface.getFloat(map + 12),
@@ -153,7 +163,7 @@ public final class ModelRenderer implements AutoCloseable {
         draws.add(draw);
     }
 
-    record Draw(Textures.Texture<?> texture, Pass pass, ModelRenderer renderer,
+    record Draw(VertexStream.Cache cache, Textures.Texture<?> texture, Pass pass, ModelRenderer renderer,
                 ModelInstance instance, Model.Mesh mesh, int[] vertices, float[] transforms,
                 float red, float green, float blue, float alpha, boolean vertexAlpha, int baseColor,
                 float u, float v, float scaleU, float scaleV, float sin, float cos, int uvOffset,
@@ -163,13 +173,22 @@ public final class ModelRenderer implements AutoCloseable {
                 if (renderer.closed || instance.isClosed()) {
                     return;
                 }
+                VertexStream stream = cache != null && target instanceof VertexStream writer ? writer : null;
+                int start = stream == null ? -1 : stream.completedVertices();
+                byte[] cached = start >= 0 ? cache.lookup(stream, pose) : null;
+                if (cached != null && stream.entityStride() == VertexStream.STRIDE) {
+                    stream.appendQuads(cached);
+                    return;
+                }
                 var matrix = new Matrix4f();
                 var basis = new Matrix3f();
                 var position = new Vector3f();
                 var normal = new Vector3f();
                 var ids = mesh.indices();
                 boolean mirrored = pose.pose().determinant3x3() < 0;
-                for (int offset = 0; offset < transforms.length; offset += 16) {
+                // Iris finishes a quad when the next vertex starts. Leave the last quad to it.
+                int first = cached == null ? 0 : transforms.length - 16;
+                for (int offset = first; offset < transforms.length; offset += 16) {
                     matrix.set(transforms, offset);
                     float determinant = matrix.determinant3x3();
                     boolean reverse = mirrored != (determinant < 0);
@@ -186,11 +205,14 @@ public final class ModelRenderer implements AutoCloseable {
                     }
                     switch (mesh.primitive().topology()) {
                         case TRIANGLES -> {
-                            for (int i = 0; i < ids.length; i += 3) {
+                            for (int i = cached == null ? 0 : ids.length - 3; i < ids.length; i += 3) {
                                 int a = ids[i] * Geometry.WORDS;
                                 int b = ids[i + (reverse ? 2 : 1)] * Geometry.WORDS;
                                 int c = ids[i + (reverse ? 1 : 2)] * Geometry.WORDS;
                                 vertex(target, a, matrix, basis, position, normal, 0, 0);
+                                if (cached != null) {
+                                    stream.appendQuads(cached);
+                                }
                                 vertex(target, b, matrix, basis, position, normal, 0, 0);
                                 vertex(target, c, matrix, basis, position, normal, 0, 0);
                                 vertex(target, c, matrix, basis, position, normal, 0, 0);
@@ -198,6 +220,9 @@ public final class ModelRenderer implements AutoCloseable {
                         }
                         case LINES, POINTS -> strokes(target, matrix, basis, position, normal);
                     }
+                }
+                if (start >= 0 && cached == null) {
+                    cache.record(stream, start);
                 }
             }
         }
