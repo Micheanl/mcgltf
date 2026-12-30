@@ -1,0 +1,6 @@
+load("//game:mods.bzl", "mods")
+
+mods(
+    name = "fabric",
+    descriptor = "fabric.mod.json",
+)

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "mcgltf",
+  "version": "${version}",
+  "name": "MCglTF",
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["github.micheanl.mcgltf.fabric.Main"],
+    "client": ["github.micheanl.mcgltf.fabric.client.Main"]
+  },
+  "depends": {
+    "minecraft": "${minecraft}",
+    "java": ">=${java}",
+    "fabricloader": ">=${loader}",
+    "fabric-api": "*"
+  }
+}

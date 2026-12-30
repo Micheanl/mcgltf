@@ -1,0 +1,15 @@
+.bazelbsp/
+.classpath
+.gradle/
+.idea/
+.openidea/
+.project
+.settings/
+*.iml
+/bazel-*
+/java-analyzer.toml
+/out/
+/run/
+__pycache__/
+.DS_Store
+hs_err_pid*

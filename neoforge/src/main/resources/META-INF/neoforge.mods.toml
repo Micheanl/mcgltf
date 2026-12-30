@@ -1,0 +1,22 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "mcgltf"
+version = "${version}"
+displayName = "MCglTF"
+
+[[dependencies.mcgltf]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft}]"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.mcgltf]]
+modId = "neoforge"
+type = "required"
+versionRange = "[${loader},)"
+ordering = "NONE"
+side = "BOTH"

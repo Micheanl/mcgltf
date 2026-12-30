@@ -1,0 +1,14 @@
+<idea-plugin>
+    <id>github.micheanl.mcgltf</id>
+    <name>MCglTF</name>
+    <vendor>Michael Chen</vendor>
+    <version>0.0.1</version>
+    <idea-version since-build="263.9005.84" until-build="263.*"/>
+    <description>Build, run and profile MCglTF clients with Bazel.</description>
+    <depends>com.intellij.modules.platform</depends>
+    <actions>
+        <action id="MCglTF.Build" class="github.micheanl.mcgltf.idea.BuildAction" text="Build or Run MCglTF…">
+            <add-to-group group-id="BuildMenu" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>

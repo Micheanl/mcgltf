@@ -1,0 +1,39 @@
+load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
+load("//game:versions.bzl", "MOD_VERSION", "RELEASES")
+
+exports_files(["LICENSE.txt"])
+
+[
+    filegroup(
+        name = game,
+        srcs = [
+            "//fabric:" + game,
+            "//neoforge:" + game,
+        ],
+    )
+    for game in RELEASES
+]
+
+filegroup(
+    name = "mods",
+    srcs = [
+        "//fabric",
+        "//neoforge",
+    ],
+)
+
+pkg_zip(
+    name = "release",
+    srcs = [":mods"],
+    out = "mcgltf-" + MOD_VERSION + ".zip",
+    package_dir = "",
+)
+
+filegroup(
+    name = "plugins",
+    srcs = [
+        "//ide:openidea",
+        "//ide/idea",
+        "//ide/vscode",
+    ],
+)

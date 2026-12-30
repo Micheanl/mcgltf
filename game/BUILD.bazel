@@ -1,0 +1,29 @@
+load("@rules_java//java:java_binary.bzl", "java_binary")
+load("@rules_java//java:java_import.bzl", "java_import")
+load(":libraries.bzl", "minecraft")
+load(":versions.bzl", "RELEASES")
+
+package(default_visibility = ["//:__subpackages__"])
+
+java_import(
+    name = "tiny_remapper",
+    jars = ["@tiny_remapper//file"],
+)
+
+java_binary(
+    name = "remap",
+    srcs = ["JarRemapper.java"],
+    jvm_flags = [
+        "-Xmx896m",
+        "-XX:ActiveProcessorCount=3",
+    ],
+    main_class = "github.micheanl.mcgltf.game.JarRemapper",
+    deps = [":tiny_remapper"],
+)
+
+[minecraft(name = game) for game in RELEASES]
+
+exports_files([
+    "client.py",
+    "artifacts.lock.json",
+])

@@ -1,0 +1,43 @@
+module(name = "mcgltf")
+
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "rules_java", version = "10.0.0")
+bazel_dep(name = "rules_pkg", version = "1.4.0")
+bazel_dep(name = "rules_python", version = "1.7.0")
+
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+http_file(
+    name = "tiny_remapper",
+    downloaded_file_path = "tiny-remapper.jar",
+    sha256 = "ca93f562ab05daea928c7b89a355188c068d6154c9f7f485e8704dbaf35bfd44",
+    url = "https://maven.fabricmc.net/net/fabricmc/tiny-remapper/0.15.0/tiny-remapper-0.15.0-fat.jar",
+)
+
+minecraft = use_extension("//game:repositories.bzl", "minecraft")
+use_repo(
+    minecraft,
+    "fabric_loader",
+    "mc_1.21.1",
+    "mc_1.21.10",
+    "mc_1.21.11",
+    "mc_1.21.2",
+    "mc_1.21.3",
+    "mc_1.21.4",
+    "mc_1.21.5",
+    "mc_1.21.6",
+    "mc_1.21.7",
+    "mc_1.21.8",
+    "mc_1.21.9",
+    "mc_26.1",
+    "mc_26.1.1",
+    "mc_26.1.2",
+    "mc_26.2",
+    "mc_26.3",
+    "mc_26.4",
+    "mc_26.4.1",
+)
+
+intellij = use_repo_rule("//ide/idea:sdk.bzl", "intellij_sdk")
+
+intellij(name = "intellij")

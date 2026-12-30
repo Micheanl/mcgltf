@@ -1,0 +1,81 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_files")
+load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
+load("//game:versions.bzl", "RELEASES")
+
+ACTIONS = {
+    "Build jar": "build {target}",
+    "Run client": "run {target}/client",
+    "Run with RenderDoc": "run {target}/client -- --renderdoc",
+    "Open latest capture in RenderDoc": "run {target}/client -- --open-renderdoc",
+    "Wait for debugger on localhost:5005": "run {target}/client -- --debug",
+    "Record with Java Flight Recorder": "run {target}/client -- --jfr",
+}
+
+TARGETS = [("All releases", "Package jars", "build //:release")] + [
+    (
+        game + " · " + loader,
+        action,
+        command.format(target = "//" + package + ":" + game),
+    )
+    for game in reversed(RELEASES.keys())
+    for loader, package in [
+        ("Fabric", "fabric"),
+        ("NeoForge", "neoforge"),
+        ("Both loaders", ""),
+    ]
+    for action, command in (ACTIONS if package else {"Build jars": "build {target}"}).items()
+]
+
+write_file(
+    name = "targets",
+    out = "src/main/resources/mcgltf.tsv",
+    content = ["\t".join(row) for row in TARGETS],
+    visibility = ["//ide:__subpackages__"],
+)
+
+write_file(
+    name = "manifest",
+    out = "plugin.toml",
+    content = [
+        'id = "micheanl.mcgltf"',
+        'name = "MCglTF"',
+        'version = "0.0.1"',
+        'engines.openidea = "^1.19"',
+        'description = "Build, run and profile MCglTF clients with Bazel."',
+        'license = "MIT"',
+        'categories = ["tools"]',
+        "[capabilities]",
+        'required = ["process:bazel"]',
+        "[capabilities.reasons]",
+        '"process:bazel" = "Start the selected MCglTF build or client from the Run menu."',
+    ] + [
+        line
+        for title, action, command in TARGETS
+        for line in [
+            "",
+            "[[contributes.runDetectors]]",
+            "id = " + json.encode(command.replace("//", "").replace(":", "-").replace("/", "-").replace(" ", "-")),
+            "name = " + json.encode(title + " · " + action),
+            'files = ["game/versions.bzl"]',
+            'command = "bazel"',
+            "args = " + json.encode(command.split(" ")),
+        ]
+    ],
+)
+
+pkg_files(
+    name = "configuration",
+    srcs = [
+        ":manifest",
+        "//:LICENSE.txt",
+    ],
+)
+
+pkg_zip(
+    name = "openidea",
+    srcs = [":configuration"],
+    out = "mcgltf.oiplugin",
+    package_dir = "",
+    visibility = ["//visibility:public"],
+)

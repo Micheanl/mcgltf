@@ -1,0 +1,33 @@
+load("@rules_pkg//pkg:mappings.bzl", "pkg_files")
+load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
+
+pkg_files(
+    name = "extension",
+    srcs = [
+        "extension.js",
+        "package.json",
+        "//:LICENSE.txt",
+        "//ide:targets",
+    ],
+    prefix = "extension",
+)
+
+pkg_files(
+    name = "manifest",
+    srcs = [
+        "content-types.xml",
+        "extension.vsixmanifest",
+    ],
+    renames = {"content-types.xml": "[Content_Types].xml"},
+)
+
+pkg_zip(
+    name = "vscode",
+    srcs = [
+        ":extension",
+        ":manifest",
+    ],
+    out = "mcgltf.vsix",
+    package_dir = "",
+    visibility = ["//visibility:public"],
+)

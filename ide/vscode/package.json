@@ -1,0 +1,30 @@
+{
+  "name": "mcgltf",
+  "displayName": "MCglTF",
+  "description": "Build, run and profile MCglTF clients with Bazel.",
+  "version": "0.0.1",
+  "publisher": "micheanl",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "mcgltf.build",
+        "title": "MCglTF: Build or Run…",
+        "enablement": "isWorkspaceTrusted && workspaceFolderCount > 0"
+      }
+    ]
+  }
+}

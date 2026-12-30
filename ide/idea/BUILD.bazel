@@ -1,0 +1,35 @@
+load("@rules_java//java:java_import.bzl", "java_import")
+load("@rules_java//java:java_library.bzl", "java_library")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_files")
+load("@rules_pkg//pkg:zip.bzl", "pkg_zip")
+
+java_import(
+    name = "sdk",
+    jars = ["@intellij//:sdk"],
+    neverlink = True,
+)
+
+java_library(
+    name = "mcgltf",
+    srcs = glob(["src/main/java/**/*.java"]),
+    resources = [
+        "src/main/resources/META-INF/plugin.xml",
+        "//ide:targets",
+    ],
+    deps = [":sdk"],
+)
+
+pkg_files(
+    name = "plugin",
+    srcs = [":mcgltf"],
+    prefix = "mcgltf/lib",
+    renames = {":mcgltf": "mcgltf.jar"},
+)
+
+pkg_zip(
+    name = "idea",
+    srcs = [":plugin"],
+    out = "mcgltf-idea.zip",
+    package_dir = "",
+    visibility = ["//visibility:public"],
+)

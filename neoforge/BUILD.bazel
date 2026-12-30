@@ -1,0 +1,6 @@
+load("//game:mods.bzl", "mods")
+
+mods(
+    name = "neoforge",
+    descriptor = "META-INF/neoforge.mods.toml",
+)
