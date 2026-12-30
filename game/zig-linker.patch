@@ -1,0 +1,9 @@
+--- a/toolchain/zig-wrapper.zig
++++ b/toolchain/zig-wrapper.zig
+@@ -272,2 +272,6 @@
+     while (argv_it.next()) |arg| {
++        if (mem.eql(u8, arg, "-Wl,-O1"))
++            continue;
++        if (mem.eql(u8, arg, "-Wl,--fix-cortex-a53-843419") or mem.eql(u8, arg, "--fix-cortex-a53-843419"))
++            continue;
+         if (mem.eql(u8, arg, "-u")) {

@@ -37,7 +37,7 @@ def _game(ctx):
         filename = path.split("/")[-1]
         downloads.append(ctx.download("https://maven.neoforged.net/releases/" + path, "neoforge/" + filename, sha256 = lock["libraries"][filename], block = False))
     for library in manifest["libraries"]:
-        if "rules" in library or len(library["name"].split(":")) > 3 or library["name"].startswith("org.ow2.asm:asm:"):
+        if "rules" in library or (len(library["name"].split(":")) > 3 and not library["name"].endswith(":unsafe")) or library["name"].startswith("org.ow2.asm:asm:"):
             continue
         url = library["downloads"]["artifact"]["url"]
         name = url.split("/")[-1]
@@ -51,6 +51,7 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files(["version.json"] + glob(["*.jar", "*.txt"], allow_empty = True))
 filegroup(name = "libraries", srcs = glob(["lib/*.jar"]))
+filegroup(name = "compile_libraries", srcs = glob(["lib/*.jar"], exclude = ["lib/joml-*.jar"]))
 filegroup(name = "fabric_libraries", srcs = glob(["fabric/*.jar"]))
 filegroup(name = "neoforge_libraries", srcs = glob(["neoforge/*.jar"]))
 filegroup(name = "fabric_api", srcs = glob(["api/*.jar"]))

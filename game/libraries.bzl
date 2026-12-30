@@ -16,7 +16,7 @@ def _jars(name, repo):
         )
         api = remap(name, name + "/api", ":" + name + "/modules", "intermediary", "named")
     return {
-        name: [client, repo + "libraries"],
+        name: [client, repo + "compile_libraries", "@joml//file"],
         name + "/fabric": [api, repo + "fabric_libraries", "@fabric_loader//file"],
         name + "/neoforge": [repo + "neoforge.jar", repo + "fml.jar", repo + "neoforge_libraries"],
     }

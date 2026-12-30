@@ -1,5 +1,6 @@
 build --experimental_convenience_symlinks=ignore
 build --jobs=4
+build --compilation_mode=opt
 build --disk_cache=~/.cache/mcgltf/bazel
 build --experimental_disk_cache_gc_max_size=2G
 build --remote_download_outputs=all

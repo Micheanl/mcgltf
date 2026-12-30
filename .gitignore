@@ -13,3 +13,5 @@
 __pycache__/
 .DS_Store
 hs_err_pid*
+
+/common/target/

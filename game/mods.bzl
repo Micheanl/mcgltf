@@ -50,15 +50,21 @@ def _version(game, release, loader, sources):
     )
     out = "mcgltf-{}-{}-{}.jar".format(MOD_VERSION, loader, game)
     intermediary = loader == "fabric" and game.startswith("1.21.")
+    code = ":" + game + "/classes"
+    if intermediary:
+        java_single_jar(
+            name = game + "/named",
+            deps = [code],
+            multi_release = False,
+        )
+        code = remap(game, game + "/intermediary", ":" + game + "/named", "named", "intermediary", classpath = "//game:" + game + "/client")
     java_single_jar(
-        name = game + "/named" if intermediary else game,
-        output = game + "/named.jar" if intermediary else out,
-        deps = [":" + game + "/classes"],
+        name = game,
+        output = out,
+        deps = [code, "//common:natives"],
         multi_release = False,
         visibility = ["//visibility:public"],
     )
-    if intermediary:
-        remap(game, game, ":" + game + "/named", "named", "intermediary", out, "//game:" + game + "/client")
     _client(game, release, loader)
 
 def _client(game, release, loader):

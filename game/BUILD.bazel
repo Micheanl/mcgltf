@@ -28,5 +28,6 @@ java_binary(
 
 exports_files([
     "client.py",
+    "zig-linker.patch",
     "artifacts.lock.json",
 ])

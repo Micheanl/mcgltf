@@ -1,0 +1,18 @@
+load("@crates//:crates.bzl", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_shared_library")
+
+rust_shared_library(
+    name = "mcgltf",
+    srcs = glob(["**/*.rs"]),
+    edition = "2024",
+    lib_name = select({
+        "@platforms//os:windows": "libmcgltf",
+        "//conditions:default": "mcgltf",
+    }),
+    rustc_flags = ["-Dunsafe-op-in-unsafe-fn"] + select({
+        "@platforms//os:linux": ["-Clink-arg=-Wl,-z,defs"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//common:__pkg__"],
+    deps = all_crate_deps(package_name = "common"),
+)

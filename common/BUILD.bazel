@@ -1,17 +1,22 @@
 load("@rules_java//java:java_library.bzl", "java_library")
-load("//game:versions.bzl", "RELEASES")
+load("//game:natives.bzl", "natives")
+load("//game:versions.bzl", "RELEASES", "sources")
 
 package(default_visibility = ["//:__subpackages__"])
+
+natives(name = "natives")
+
+exports_files([
+    "Cargo.toml",
+    "Cargo.lock",
+])
 
 [
     java_library(
         name = game,
-        srcs = glob([
-            "src/main/java/**/*.java",
-            "src/" + release.resources + "/java/**/*.java",
-        ]) + glob(
-            ["src/" + game + "/java/**/*.java"],
-            allow_empty = True,
+        srcs = sources(
+            game,
+            release.resources,
         ),
         javacopts = ["--release " + str(release.java)],
         resources = ["//:LICENSE.txt"] + glob(

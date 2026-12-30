@@ -1,6 +1,8 @@
 "Supported releases"
 
-MOD_VERSION = "0.0.1-SNAPSHOT"
+load("@distribution//:release.bzl", "VERSION")
+
+MOD_VERSION = VERSION
 FABRIC_LOADER = "0.20.1"
 
 def _release(java, resources, fabric_api, neoforge, fml):
@@ -26,3 +28,12 @@ RELEASES = {
     "26.4": _release(25, "identifier", "0.169.4", "26.4.0.34-beta", "13.0.0"),
     "26.4.1": _release(25, "identifier", "0.170.1", "26.4.1.7-beta", "13.0.5"),
 }
+
+def _layer(name):
+    root = "src/" + name + "/java/"
+    return {file.removeprefix(root): file for file in native.glob([root + "**/*.java"], allow_empty = True)}
+
+def sources(game, resources):
+    versions = RELEASES.keys()
+    layers = ["main", resources] + versions[:versions.index(game) + 1]
+    return {path: file for name in layers for path, file in _layer(name).items()}.values()
