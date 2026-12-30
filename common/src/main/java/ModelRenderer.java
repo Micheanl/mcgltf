@@ -100,7 +100,7 @@ public final class ModelRenderer implements AutoCloseable {
         return ByteBuffer.allocate(source.remaining()).order(ByteOrder.LITTLE_ENDIAN).put(source.duplicate()).flip();
     }
 
-    private void submit(ModelInstance instance, RenderContext context, Model.Geometry mesh,
+    private void submit(ModelInstance instance, RenderContext context, Model.Mesh mesh,
                         ByteBuffer vertices, ByteBuffer transforms, int base, int channel, boolean emissive) {
         var surface = instance.surfaces;
         int map = base + Material.FACTORS * 4 + channel * Material.MAP_SIZE * 4;
@@ -115,12 +115,12 @@ public final class ModelRenderer implements AutoCloseable {
                 surface.getFloat(map), surface.getFloat(map + 4),
                 surface.getFloat(map + 8), surface.getFloat(map + 12),
                 (float) Math.sin(surface.getFloat(map + 16)), (float) Math.cos(surface.getFloat(map + 16)),
-                surface.getFloat(map + 20) == 0 ? 24 : 48, emissive ? FULL_BRIGHT : context.light(),
+                surface.getFloat(map + 20) == 0 ? Geometry.UV : Geometry.SECONDARY_UV, emissive ? FULL_BRIGHT : context.light(),
                 context.overlay(), alphaMode == 2, surface.getFloat(base + 56) != 0, emissive);
         context.submit(layers[image], draw);
     }
 
-    record Draw(ModelRenderer renderer, ModelInstance instance, Model.Geometry mesh,
+    record Draw(ModelRenderer renderer, ModelInstance instance, Model.Mesh mesh,
                 ByteBuffer vertices, ByteBuffer transforms, float red, float green, float blue, float alpha,
                 float u, float v, float scaleU, float scaleV, float sin, float cos, int uvOffset,
                 int light, int overlay, boolean blended, boolean doubleSided, boolean emissive) {
@@ -134,8 +134,8 @@ public final class ModelRenderer implements AutoCloseable {
                 var position = new Vector3f();
                 var normal = new Vector3f();
                 var ids = mesh.indices();
-                for (int offset = 0; offset < transforms.remaining(); offset += 64) {
-                    matrix.set(offset, transforms);
+                for (int offset = 0; offset < transforms.remaining(); offset += Geometry.MATRIX_SIZE) {
+                    Geometry.matrix(transforms, offset, matrix);
                     boolean reverse = matrix.determinant3x3() < 0;
                     matrix.normal(basis);
                     basis.mulLocal(pose.normal());
@@ -143,9 +143,9 @@ public final class ModelRenderer implements AutoCloseable {
                     switch (mesh.primitive().topology()) {
                         case TRIANGLES -> {
                             for (int i = 0; i < ids.remaining(); i += 12) {
-                                int a = ids.getInt(i) * 64;
-                                int b = ids.getInt(i + (reverse ? 8 : 4)) * 64;
-                                int c = ids.getInt(i + (reverse ? 4 : 8)) * 64;
+                                int a = ids.getInt(i) * Geometry.VERTEX_SIZE;
+                                int b = ids.getInt(i + (reverse ? 8 : 4)) * Geometry.VERTEX_SIZE;
+                                int c = ids.getInt(i + (reverse ? 4 : 8)) * Geometry.VERTEX_SIZE;
                                 vertex(target, a, matrix, basis, position, normal, 0, 0);
                                 vertex(target, b, matrix, basis, position, normal, 0, 0);
                                 vertex(target, c, matrix, basis, position, normal, 0, 0);
@@ -162,13 +162,13 @@ public final class ModelRenderer implements AutoCloseable {
             boolean points = mesh.primitive().topology() == Model.Topology.POINTS;
             var ids = mesh.indices();
             for (int i = 0; i < ids.remaining(); i += points ? 4 : 8) {
-                int a = ids.getInt(i) * 64;
-                int b = points ? a : ids.getInt(i + 4) * 64;
+                int a = ids.getInt(i) * Geometry.VERTEX_SIZE;
+                int b = points ? a : ids.getInt(i + 4) * Geometry.VERTEX_SIZE;
                 float radius = 0.005f;
                 float x = 0;
                 float y = radius;
                 if (!points) {
-                    position.set(b, vertices).sub(normal.set(a, vertices)).mulDirection(matrix);
+                    Geometry.vector(vertices, b, position).sub(Geometry.vector(vertices, a, normal)).mulDirection(matrix);
                     float size = (float) Math.hypot(position.x, position.y);
                     if (size > 0) {
                         x = -radius * position.y / size;
@@ -185,9 +185,9 @@ public final class ModelRenderer implements AutoCloseable {
 
         private void vertex(VertexConsumer out, int start, Matrix4f matrix, Matrix3f basis,
                             Vector3f position, Vector3f normal, float dx, float dy) {
-            position.set(start, vertices).mulPosition(matrix);
-            normal.set(start + 12, vertices).mul(basis).normalize();
-            int rgba = vertices.getInt(start + 56);
+            Geometry.vector(vertices, start, position).mulPosition(matrix);
+            Geometry.vector(vertices, start + Geometry.NORMAL, normal).mul(basis).normalize();
+            int rgba = vertices.getInt(start + Geometry.COLOR);
             int tint = Math.clamp(Math.round(alpha * (rgba >>> 24)), 0, 255) << 24
                     | color(red, rgba & 255) << 16 | color(green, rgba >>> 8 & 255) << 8
                     | color(blue, rgba >>> 16 & 255);

@@ -14,7 +14,7 @@ public final class ModelInstance implements AutoCloseable {
     record Batch(int node, int primitive, ByteBuffer transforms, ByteBuffer vertices,
                  ByteBuffer materialIndex, ByteBuffer min, ByteBuffer max) {
         int material() { return materialIndex.getInt(0); }
-        int count() { return transforms.remaining() / 64; }
+        int count() { return transforms.remaining() / Geometry.MATRIX_SIZE; }
         boolean isDynamic() { return vertices.hasRemaining(); }
     }
 
@@ -71,7 +71,7 @@ public final class ModelInstance implements AutoCloseable {
     public synchronized Matrix4f nodeTransform(int node, Matrix4f destination) {
         requireOpen();
         Objects.checkIndex(node, model.nodes().size());
-        return destination.set(node * 64, world);
+        return Geometry.matrix(world, node * Geometry.MATRIX_SIZE, destination);
     }
 
     public synchronized Matrix4f projection(int camera, float aspectRatio, Matrix4f destination) {
@@ -121,7 +121,7 @@ public final class ModelInstance implements AutoCloseable {
         requireOpen();
         var draw = batches.get(batch);
         Objects.checkIndex(copy, draw.count());
-        return destination.set(copy * 64, draw.transforms());
+        return Geometry.matrix(draw.transforms(), copy * Geometry.MATRIX_SIZE, destination);
     }
 
     public synchronized Vector3f position(int batch, int index, Vector3f destination) {
@@ -129,7 +129,8 @@ public final class ModelInstance implements AutoCloseable {
         var draw = batches.get(batch);
         var mesh = model.geometry.get(draw.primitive());
         Objects.checkIndex(index, mesh.primitive().vertexCount());
-        return destination.set(index * 64, draw.isDynamic() ? draw.vertices() : mesh.vertices());
+        var vertices = draw.isDynamic() ? draw.vertices() : mesh.vertices();
+        return Geometry.vector(vertices, index * Geometry.VERTEX_SIZE, destination);
     }
 
     public synchronized void play(String name, boolean loop) {

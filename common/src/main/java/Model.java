@@ -49,7 +49,7 @@ public final class Model implements AutoCloseable {
 
     public record Primitive(Topology topology, int material, int vertexCount, int indexCount) {}
 
-    record Geometry(Primitive primitive, ByteBuffer vertices, ByteBuffer indices) {}
+    record Mesh(Primitive primitive, ByteBuffer vertices, ByteBuffer indices) {}
     record Image(int width, int height, ByteBuffer pixels) {}
 
     private Pointer handle;
@@ -64,7 +64,7 @@ public final class Model implements AutoCloseable {
     private final List<Texture> textures;
     private final List<Primitive> primitives;
     final List<Image> images;
-    final List<Geometry> geometry;
+    final List<Mesh> geometry;
 
     private Model(Pointer handle, Directory data) {
         this.handle = handle;
@@ -81,11 +81,11 @@ public final class Model implements AutoCloseable {
         textures = data.list(() -> new Texture(data.number(), data.number(), data.number(),
                 data.number(), data.number()));
         geometry = data.list(() -> readGeometry(data));
-        primitives = geometry.stream().map(Geometry::primitive).toList();
+        primitives = geometry.stream().map(Mesh::primitive).toList();
         data.finish();
     }
 
-    private static Geometry readGeometry(Directory data) {
+    private static Mesh readGeometry(Directory data) {
         var topology = switch (data.number()) {
             case 0 -> Topology.POINTS;
             case 1 -> Topology.LINES;
@@ -95,8 +95,8 @@ public final class Model implements AutoCloseable {
         int material = data.number();
         var vertices = data.buffer();
         var indices = data.buffer();
-        var info = new Primitive(topology, material, vertices.remaining() / 64, indices.remaining() / 4);
-        return new Geometry(info, vertices, indices);
+        var info = new Primitive(topology, material, vertices.remaining() / Geometry.VERTEX_SIZE, indices.remaining() / 4);
+        return new Mesh(info, vertices, indices);
     }
 
     public static Model load(Path file) throws IOException {
