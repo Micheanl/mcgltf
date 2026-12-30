@@ -24,6 +24,20 @@ java_binary(
     deps = [":tiny_remapper"],
 )
 
+[
+    java_import(
+        name = library,
+        jars = ["@" + library + "//file"],
+        neverlink = True,
+    )
+    for library in [
+        "iris",
+        "iris_26_3",
+        "aetherium_26_3",
+        "aetherium_26_4",
+    ]
+]
+
 [minecraft(name = game) for game in RELEASES]
 
 exports_files([

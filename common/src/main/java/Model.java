@@ -49,8 +49,25 @@ public final class Model implements AutoCloseable {
 
     public record Primitive(Topology topology, int material, int vertexCount, int indexCount) {}
 
-    record Mesh(Primitive primitive, ByteBuffer vertices, ByteBuffer indices) {}
-    record Image(int width, int height, ByteBuffer pixels) {}
+    record Mesh(Primitive primitive, int[] vertices, int[] indices) {}
+    record Image(int width, int height, ByteBuffer pixels) {
+        static final Image WHITE = new Image(1, 1, ByteBuffer.allocate(4).putInt(0, -1));
+
+        Image {
+            if (width <= 0 || height <= 0 || (long) width * height * 4 != pixels.remaining()) {
+                throw new IllegalArgumentException("Invalid RGBA image dimensions");
+            }
+        }
+
+        void copyTo(ByteBuffer target, int cutoff) {
+            target.put(0, pixels, 0, pixels.remaining());
+            if (cutoff >= 0) {
+                for (int i = 3; i < pixels.remaining(); i += 4) {
+                    target.put(i, (byte) (Byte.toUnsignedInt(target.get(i)) >= cutoff ? 255 : 0));
+                }
+            }
+        }
+    }
 
     private Pointer handle;
     private final int defaultScene;
@@ -93,9 +110,9 @@ public final class Model implements AutoCloseable {
             default -> throw new IllegalStateException("Unknown primitive topology");
         };
         int material = data.number();
-        var vertices = data.buffer();
-        var indices = data.buffer();
-        var info = new Primitive(topology, material, vertices.remaining() / Geometry.VERTEX_SIZE, indices.remaining() / 4);
+        var vertices = Geometry.words(data.buffer());
+        var indices = Geometry.words(data.buffer());
+        var info = new Primitive(topology, material, vertices.length / Geometry.WORDS, indices.length);
         return new Mesh(info, vertices, indices);
     }
 
@@ -134,6 +151,7 @@ public final class Model implements AutoCloseable {
         if (!data.hasRemaining() || data.remaining() > 512 << 20) {
             throw new IOException("Invalid glTF buffer size " + data.remaining());
         }
+        Bootstrap.initialize();
         var result = Directory.result();
         var handle = Bindings.load(data, resolver, result);
         try {

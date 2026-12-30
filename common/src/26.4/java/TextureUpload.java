@@ -14,15 +14,15 @@ final class TextureUpload extends TextureProvider2d {
     private final int height;
     private final byte[] pixels;
 
-    private TextureUpload(int width, int height, ByteBuffer data) {
-        this.width = width;
-        this.height = height;
-        pixels = new byte[data.remaining()];
-        data.get(data.position(), pixels);
+    private TextureUpload(Model.Image source, int cutoff) {
+        width = source.width();
+        height = source.height();
+        pixels = new byte[source.pixels().remaining()];
+        source.copyTo(ByteBuffer.wrap(pixels), cutoff);
     }
 
-    static void register(TextureManager manager, String path, int width, int height, ByteBuffer pixels) {
-        manager.registerProvider(Identifiers.create(path), new TextureUpload(width, height, pixels));
+    static void register(TextureManager manager, String path, Model.Image source, int cutoff) {
+        manager.registerProvider(Identifiers.create(path), new TextureUpload(source, cutoff));
     }
 
     @Override

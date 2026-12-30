@@ -22,8 +22,7 @@ pub struct Vertex {
     pub uv: Vec2,
     pub tangent: Vec4,
     pub uv1: Vec2,
-    pub color: [u8; 4],
-    pub padding: u32,
+    pub color: [u16; 4],
 }
 
 pub(crate) struct Morph {
@@ -264,8 +263,7 @@ impl Primitive {
                 tangent: tangents.map_or(Ok(Vec4::ZERO), |v| v.vector(i).map(Vec4::from_array))?,
                 uv: uv.map_or(Ok(Vec2::ZERO), |v| v.vector(i).map(Vec2::from_array))?,
                 uv1: uv1.map_or(Ok(Vec2::ZERO), |v| v.vector(i).map(Vec2::from_array))?,
-                color: color.to_array().map(|v| (v * 255.).round() as u8),
-                padding: 0,
+                color: color.to_array().map(|v| (v * 65535.).round() as u16),
             });
         }
         let mut skin = Vec::new();

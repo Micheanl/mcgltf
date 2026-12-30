@@ -5,15 +5,27 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 final class Geometry {
-    static final int VERTEX_SIZE = 64;
-    static final int MATRIX_SIZE = 64;
-    static final int NORMAL = 12;
-    static final int UV = 24;
-    static final int TANGENT = 32;
-    static final int SECONDARY_UV = 48;
-    static final int COLOR = 56;
+    // Rust exports a 64-byte vertex. Java uses word offsets for the hot loop.
+    static final int WORDS = 16;
+    static final int NORMAL = 3;
+    static final int UV = 6;
+    static final int SECONDARY_UV = 12;
+    static final int COLOR = 14;
+    static final int MATRIX_SIZE = 16 * Float.BYTES;
 
     private Geometry() {}
+
+    static int[] words(ByteBuffer data) {
+        var source = data.asIntBuffer();
+        int[] result = new int[source.remaining()];
+        source.get(result);
+        return result;
+    }
+
+    static Vector3f vector(int[] data, int offset, Vector3f target) {
+        return target.set(Float.intBitsToFloat(data[offset]), Float.intBitsToFloat(data[offset + 1]),
+                Float.intBitsToFloat(data[offset + 2]));
+    }
 
     static Vector3f vector(ByteBuffer data, int offset, Vector3f target) {
         return target.set(data.getFloat(offset), data.getFloat(offset + 4), data.getFloat(offset + 8));

@@ -5,5 +5,9 @@ public final class Bootstrap {
 
     private Bootstrap() {}
 
-    public static void initialize() {}
+    public static void initialize() {
+        if (Bindings.VERSION != 2) {
+            throw new UnsatisfiedLinkError("Incompatible MCglTF native library");
+        }
+    }
 }

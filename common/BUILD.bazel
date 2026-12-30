@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_java//java:java_library.bzl", "java_library")
 load("//game:natives.bzl", "natives")
 load("//game:versions.bzl", "RELEASES", "sources")
@@ -11,6 +12,32 @@ exports_files([
     "Cargo.lock",
 ])
 
+AETHERIUM = {
+    "26.3": ["//game:aetherium_26_3"],
+    "26.4": ["//game:aetherium_26_4"],
+    "26.4.1": ["//game:aetherium_26_4"],
+}
+
+PIXEL_ACCESS = RELEASES.keys()[:RELEASES.keys().index("1.21.5")]
+
+[
+    write_file(
+        name = game + "/mixins",
+        out = game + "/src/main/resources/mcgltf.mixins.json",
+        content = [json.encode({
+            "required": True,
+            "minVersion": "0.8",
+            "package": "github.micheanl.mcgltf.mixin",
+            "compatibilityLevel": "JAVA_" + str(release.java),
+            "client": [
+                "ModelTextures",
+            ] + (["ImagePixels"] if game in PIXEL_ACCESS else []),
+            "injectors": {"defaultRequire": 1},
+        })],
+    )
+    for game, release in RELEASES.items()
+]
+
 [
     java_library(
         name = game,
@@ -19,11 +46,17 @@ exports_files([
             release.resources,
         ),
         javacopts = ["--release " + str(release.java)],
-        resources = ["//:LICENSE.txt"] + glob(
+        resources = [
+            "//:LICENSE.txt",
+            ":" + game + "/mixins",
+        ] + glob(
             ["src/main/resources/**"],
             allow_empty = True,
         ),
-        deps = ["//game:" + game],
+        deps = [
+            "//game:" + game,
+            "//game:iris_26_3" if game == "26.3" else "//game:iris",
+        ] + AETHERIUM.get(game, []),
     )
     for game, release in RELEASES.items()
 ]

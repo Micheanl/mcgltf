@@ -152,7 +152,7 @@ fn create<T>(output: *mut u8, build: impl FnOnce() -> Result<Handle<T>>) -> *mut
 
 #[unsafe(no_mangle)]
 extern "C" fn abi() -> i32 {
-    1
+    2
 }
 
 #[unsafe(no_mangle)]
@@ -257,6 +257,38 @@ extern "C" fn release_model(model: *mut Handle<Arc<Model>>) {
     if !model.is_null() {
         unsafe {
             drop(Box::from_raw(model));
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn bake(
+    instance: *const Handle<Instance>,
+    batch: i32,
+    format: i32,
+    output: *mut u8,
+) -> *mut Handle<crate::Maps> {
+    create(output, || {
+        let instance = unsafe { instance.as_ref() }.ok_or(Error::Input)?;
+        let format = match format {
+            0 => crate::Format::LabPbr,
+            1 => crate::Format::OldPbr,
+            _ => return Err(Error::Input),
+        };
+        let value = instance.value.bake(batch as usize, format)?;
+        let mut directory = Directory::default();
+        directory.view(&value.color);
+        directory.view(&value.normal);
+        directory.view(&value.specular);
+        Ok(Handle { directory, value })
+    })
+}
+
+#[unsafe(export_name = "releaseMaps")]
+extern "C" fn release_maps(maps: *mut Handle<crate::Maps>) {
+    if !maps.is_null() {
+        unsafe {
+            drop(Box::from_raw(maps));
         }
     }
 }

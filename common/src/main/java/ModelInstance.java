@@ -54,6 +54,23 @@ public final class ModelInstance implements AutoCloseable {
         }
     }
 
+    synchronized Textures.Maps bake(int batch, ShaderFormat format) {
+        requireOpen();
+        var output = Directory.result();
+        var maps = Bindings.bake(handle, batch, format == ShaderFormat.LAB_PBR ? 0 : 1, output);
+        if (maps == null) {
+            throw new IllegalStateException(Directory.error(output));
+        }
+        try {
+            var directory = new Directory(output);
+            var result = new Textures.Maps(directory.buffer(), directory.buffer(), directory.buffer());
+            directory.finish();
+            return result;
+        } finally {
+            Bindings.releaseMaps(maps);
+        }
+    }
+
     public synchronized boolean isClosed() { return handle == null; }
     public Model model() { return model; }
     public int scene() { return scene; }
@@ -129,8 +146,8 @@ public final class ModelInstance implements AutoCloseable {
         var draw = batches.get(batch);
         var mesh = model.geometry.get(draw.primitive());
         Objects.checkIndex(index, mesh.primitive().vertexCount());
-        var vertices = draw.isDynamic() ? draw.vertices() : mesh.vertices();
-        return Geometry.vector(vertices, index * Geometry.VERTEX_SIZE, destination);
+        return draw.isDynamic() ? Geometry.vector(draw.vertices(), index * Geometry.WORDS * Integer.BYTES, destination)
+                : Geometry.vector(mesh.vertices(), index * Geometry.WORDS, destination);
     }
 
     public synchronized void play(String name, boolean loop) {
@@ -218,10 +235,14 @@ public final class ModelInstance implements AutoCloseable {
 
     public synchronized void selectVariant(int index) {
         requireOpen();
+        if (variant == index) {
+            return;
+        }
         if (Bindings.variant(handle, index) != 0) {
             throw new IllegalArgumentException("Unknown material variant " + index);
         }
         variant = index;
+        revision++;
     }
 
     public synchronized void resetVariant() {

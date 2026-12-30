@@ -198,6 +198,19 @@ impl Instance {
     }
 
     fn update(&mut self) -> Result<()> {
+        // A solid base color has no UV of its own. Use the first mapped layer
+        // for both the emitted coordinates and the shader pack's texture space.
+        for surface in &mut self.pose.surfaces {
+            let [color, layers @ ..] = &mut surface.maps;
+            if color.texture < 0.
+                && let Some(layer) = layers.iter().find(|m| m.texture >= 0.)
+            {
+                *color = crate::material::TextureMap {
+                    texture: -1.,
+                    ..*layer
+                };
+            }
+        }
         for &id in &self.model.order {
             let node = &self.model.nodes[id];
             self.visible[id] = u8::from(

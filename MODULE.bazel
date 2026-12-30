@@ -99,3 +99,31 @@ distribution(
     name = "distribution",
     manifest = "//common:Cargo.toml",
 )
+
+http_file(
+    name = "iris",
+    downloaded_file_path = "iris.jar",
+    sha256 = "86b1bc1c18d1ea41d2a752a35ec1f1b4bf2fc0f5c957fda5895ba1fcc247f51d",
+    url = "https://cdn.modrinth.com/data/YL57xq9U/versions/nBF8yX1c/iris-fabric-1.12.5%2Bmc26.4.1.jar",
+)
+
+http_file(
+    name = "iris_26_3",
+    downloaded_file_path = "iris.jar",
+    sha256 = "b05f37e8820296bdfcedd79951bc2ed47703289a9c6752d41ec2b533423b15b9",
+    url = "https://cdn.modrinth.com/data/YL57xq9U/versions/fvZhQOqk/iris-fabric-1.12.3%2Bmc26.3.jar",
+)
+
+http_file(
+    name = "aetherium_26_3",
+    downloaded_file_path = "aetherium.jar",
+    sha256 = "ded330c76f3092533751462627c5f2526170a61b5a4d19d4a2a5ef099ed09b6a",
+    url = "https://github.com/HighDelay/aetherium/releases/download/0.1.4/aetherium-0.1.4%2Bmc26.3-fabric.jar",
+)
+
+http_file(
+    name = "aetherium_26_4",
+    downloaded_file_path = "aetherium.jar",
+    sha256 = "17405c9c26516273e6f82d2f60f6d2ab6e2ac5c4a7adaacf2b800b5c6af2bb17",
+    url = "https://github.com/HighDelay/aetherium/releases/download/0.1.6/aetherium-0.1.6%2Bmc26.4-fabric.jar",
+)

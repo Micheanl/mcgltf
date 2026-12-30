@@ -4,11 +4,15 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 
 public record RenderContext(PoseStack poses, SubmitNodeCollector collector, int light, int overlay) {
-    void submit(RenderLayers layers, ModelRenderer.Draw draw) {
-        collector.submitCustomGeometry(poses, layers.select(draw), draw::emit);
-    }
-
-    boolean deferred() {
-        return true;
+    void submit(ModelRenderer.Draw draw) {
+        var layers = draw.texture().use();
+        var type = switch (draw.pass()) {
+            case OPAQUE -> layers.solid();
+            case TWO_SIDED -> layers.doubleSided();
+            case BLENDED -> layers.translucent();
+            case UNLIT -> layers.emissive();
+            case EMISSION -> layers.additive();
+        };
+        collector.submitCustomGeometry(poses, type, draw::emit);
     }
 }

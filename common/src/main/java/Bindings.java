@@ -13,6 +13,8 @@ import java.util.ArrayList;
 import java.util.Locale;
 
 final class Bindings {
+    static final int VERSION;
+
     static {
         if (Native.POINTER_SIZE != Long.BYTES || ByteOrder.nativeOrder() != ByteOrder.LITTLE_ENDIAN) {
             throw new UnsatisfiedLinkError("MCglTF requires a 64-bit little-endian platform");
@@ -31,9 +33,7 @@ final class Bindings {
         } catch (IOException e) {
             throw new ExceptionInInitializerError(e);
         }
-        if (abi() != 1) {
-            throw new UnsatisfiedLinkError("Incompatible MCglTF native library");
-        }
+        VERSION = abi();
     }
 
     private Bindings() {}
@@ -44,6 +44,8 @@ final class Bindings {
     static native int sample(Pointer instance, int animation, float seconds);
     static native int variant(Pointer instance, int variant);
     static native int weight(Pointer instance, int node, int target, float weight, int enabled);
+    static native Pointer bake(Pointer instance, int batch, int format, ByteBuffer result);
+    static native void releaseMaps(Pointer maps);
     static native void releaseInstance(Pointer instance);
     static native void releaseModel(Pointer model);
 

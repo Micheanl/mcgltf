@@ -2,6 +2,9 @@ modLoader = "javafml"
 loaderVersion = "[4,)"
 license = "MIT"
 
+[[mixins]]
+config = "mcgltf.mixins.json"
+
 [[mods]]
 modId = "mcgltf"
 version = "${version}"

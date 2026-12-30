@@ -6,9 +6,12 @@
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
-    "main": ["github.micheanl.mcgltf.fabric.Main"],
     "client": ["github.micheanl.mcgltf.fabric.client.Main"]
   },
+  "mixins": [
+    { "config": "mcgltf.mixins.json", "environment": "client" },
+    { "config": "mcgltf.fabric.mixins.json", "environment": "client" }
+  ],
   "depends": {
     "minecraft": "${minecraft}",
     "java": ">=${java}",

@@ -29,6 +29,7 @@ mod material;
 mod meshopt;
 mod pose;
 mod scene;
+mod surface;
 mod texture;
 
 pub use animation::Animation;
@@ -37,6 +38,7 @@ pub use geometry::{Primitive, Topology, Vertex};
 pub use material::{Material, Texture};
 pub use pose::Instance;
 pub use scene::{Camera, Light, Model, Node, Scene};
+pub use surface::{Format, Maps};
 pub use texture::ImageData;
 
 pub const EXTENSIONS: &[&str] = &[
