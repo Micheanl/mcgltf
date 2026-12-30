@@ -55,27 +55,27 @@ pub(crate) fn image(doc: &Document<'_>, entry: &Value) -> Result<ImageData> {
 }
 
 pub const MAPS: [&str; 21] = [
-    "baseColorTexture",
-    "metallicRoughnessTexture",
+    "pbrMetallicRoughness/baseColorTexture",
+    "pbrMetallicRoughness/metallicRoughnessTexture",
     "normalTexture",
     "occlusionTexture",
     "emissiveTexture",
-    "clearcoatTexture",
-    "clearcoatRoughnessTexture",
-    "clearcoatNormalTexture",
-    "sheenColorTexture",
-    "sheenRoughnessTexture",
-    "specularTexture",
-    "specularColorTexture",
-    "transmissionTexture",
-    "thicknessTexture",
-    "iridescenceTexture",
-    "iridescenceThicknessTexture",
-    "anisotropyTexture",
-    "diffuseTransmissionTexture",
-    "diffuseTransmissionColorTexture",
-    "specularGlossinessTexture",
-    "retroreflectionTexture",
+    "extensions/KHR_materials_clearcoat/clearcoatTexture",
+    "extensions/KHR_materials_clearcoat/clearcoatRoughnessTexture",
+    "extensions/KHR_materials_clearcoat/clearcoatNormalTexture",
+    "extensions/KHR_materials_sheen/sheenColorTexture",
+    "extensions/KHR_materials_sheen/sheenRoughnessTexture",
+    "extensions/KHR_materials_specular/specularTexture",
+    "extensions/KHR_materials_specular/specularColorTexture",
+    "extensions/KHR_materials_transmission/transmissionTexture",
+    "extensions/KHR_materials_volume/thicknessTexture",
+    "extensions/KHR_materials_iridescence/iridescenceTexture",
+    "extensions/KHR_materials_iridescence/iridescenceThicknessTexture",
+    "extensions/KHR_materials_anisotropy/anisotropyTexture",
+    "extensions/KHR_materials_diffuse_transmission/diffuseTransmissionTexture",
+    "extensions/KHR_materials_diffuse_transmission/diffuseTransmissionColorTexture",
+    "extensions/KHR_materials_pbrSpecularGlossiness/specularGlossinessTexture",
+    "extensions/KHR_materials_retroreflection/retroreflectionTexture",
 ];
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -139,128 +139,88 @@ pub struct Material {
     pub surface: Surface,
 }
 
-const PROPERTIES: &[(&str, usize, &[f32])] = &[
-    ("baseColorFactor", 0, &[1.; 4]),
-    ("emissiveFactor", 4, &[0.; 3]),
-    ("emissiveStrength", 7, &[1.]),
-    ("metallicFactor", 8, &[1.]),
-    ("roughnessFactor", 9, &[1.]),
-    ("normalTexture/scale", 10, &[1.]),
-    ("occlusionTexture/strength", 11, &[1.]),
-    ("alphaCutoff", 12, &[0.5]),
-    ("clearcoatFactor", 16, &[0.]),
-    ("clearcoatRoughnessFactor", 17, &[0.]),
-    ("clearcoatNormalTexture/scale", 18, &[1.]),
-    ("ior", 19, &[1.5]),
-    ("sheenColorFactor", 20, &[0.; 3]),
-    ("sheenRoughnessFactor", 23, &[0.]),
-    ("specularColorFactor", 24, &[1.; 3]),
-    ("specularFactor", 27, &[1.]),
-    ("attenuationColor", 28, &[1.; 3]),
-    ("attenuationDistance", 31, &[f32::MAX]),
-    ("transmissionFactor", 32, &[0.]),
-    ("thicknessFactor", 33, &[0.]),
-    ("dispersion", 34, &[0.]),
-    ("retroreflectionFactor", 35, &[0.]),
-    ("iridescenceFactor", 36, &[0.]),
-    ("iridescenceIor", 37, &[1.3]),
-    ("iridescenceThicknessMinimum", 38, &[100.]),
-    ("iridescenceThicknessMaximum", 39, &[400.]),
-    ("anisotropyStrength", 40, &[0.]),
-    ("anisotropyRotation", 41, &[0.]),
-    ("scatterStrengthFactor", 42, &[0.]),
-    ("diffuseTransmissionFactor", 43, &[0.]),
-    ("diffuseTransmissionColorFactor", 44, &[1.; 3]),
-    ("specularFactorRGB", 48, &[1.; 3]),
-    ("glossinessFactor", 51, &[1.]),
-    ("scatterColorFactor", 52, &[1.; 3]),
-];
+macro_rules! material_fields {
+    ($($slot:literal => $path:literal, $initial:expr;)*) => {
+        const PROPERTIES: &[(&str, usize, &[f32])] = &[$(($path, $slot, &$initial)),*];
+    };
+}
 
+material_fields! {
+    0 => "pbrMetallicRoughness/baseColorFactor", [1.; 4];
+    4 => "emissiveFactor", [0.; 3];
+    7 => "extensions/KHR_materials_emissive_strength/emissiveStrength", [1.];
+    8 => "pbrMetallicRoughness/metallicFactor", [1.];
+    9 => "pbrMetallicRoughness/roughnessFactor", [1.];
+    10 => "normalTexture/scale", [1.];
+    11 => "occlusionTexture/strength", [1.];
+    12 => "alphaCutoff", [0.5];
+    16 => "extensions/KHR_materials_clearcoat/clearcoatFactor", [0.];
+    17 => "extensions/KHR_materials_clearcoat/clearcoatRoughnessFactor", [0.];
+    18 => "extensions/KHR_materials_clearcoat/clearcoatNormalTexture/scale", [1.];
+    19 => "extensions/KHR_materials_ior/ior", [1.5];
+    20 => "extensions/KHR_materials_sheen/sheenColorFactor", [0.; 3];
+    23 => "extensions/KHR_materials_sheen/sheenRoughnessFactor", [0.];
+    24 => "extensions/KHR_materials_specular/specularColorFactor", [1.; 3];
+    27 => "extensions/KHR_materials_specular/specularFactor", [1.];
+    28 => "extensions/KHR_materials_volume/attenuationColor", [1.; 3];
+    31 => "extensions/KHR_materials_volume/attenuationDistance", [f32::MAX];
+    32 => "extensions/KHR_materials_transmission/transmissionFactor", [0.];
+    33 => "extensions/KHR_materials_volume/thicknessFactor", [0.];
+    34 => "extensions/KHR_materials_dispersion/dispersion", [0.];
+    35 => "extensions/KHR_materials_retroreflection/retroreflectionFactor", [0.];
+    36 => "extensions/KHR_materials_iridescence/iridescenceFactor", [0.];
+    37 => "extensions/KHR_materials_iridescence/iridescenceIor", [1.3];
+    38 => "extensions/KHR_materials_iridescence/iridescenceThicknessMinimum", [100.];
+    39 => "extensions/KHR_materials_iridescence/iridescenceThicknessMaximum", [400.];
+    40 => "extensions/KHR_materials_anisotropy/anisotropyStrength", [0.];
+    41 => "extensions/KHR_materials_anisotropy/anisotropyRotation", [0.];
+    42 => "extensions/KHR_materials_scatter/scatterStrengthFactor", [0.];
+    43 => "extensions/KHR_materials_diffuse_transmission/diffuseTransmissionFactor", [0.];
+    44 => "extensions/KHR_materials_diffuse_transmission/diffuseTransmissionColorFactor", [1.; 3];
+    48 => "extensions/KHR_materials_pbrSpecularGlossiness/specularFactor", [1.; 3];
+    51 => "extensions/KHR_materials_pbrSpecularGlossiness/glossinessFactor", [1.];
+    52 => "extensions/KHR_materials_scatter/scatterColorFactor", [1.; 3];
+}
+
+fn at<'a>(item: &'a Value, path: &str) -> Option<&'a Value> {
+    path.split('/').try_fold(item, |node, key| node.get(key))
+}
+
+// Loading and KHR_animation_pointer must agree on the complete property path.
 pub(crate) fn property(path: &str) -> Option<(usize, usize)> {
-    if let Some((map_path, property)) = path.split_once("/extensions/KHR_texture_transform/") {
-        let name = map_path.rsplit('/').next()?;
-        let slot = if name == "diffuseTexture" {
-            0
-        } else {
-            MAPS.iter().position(|&s| s == name)?
+    if let Some((map, field)) = path.split_once("/extensions/KHR_texture_transform/") {
+        let index = match map {
+            "extensions/KHR_materials_pbrSpecularGlossiness/diffuseTexture" => 0,
+            _ => MAPS.iter().position(|&path| path == map)?,
         };
-        let base = 56 + 8 * slot;
-        return match property {
-            "offset" => Some((base, 2)),
-            "scale" => Some((base + 2, 2)),
-            "rotation" => Some((base + 4, 1)),
+        let start = (std::mem::offset_of!(Surface, maps) + index * size_of::<TextureMap>())
+            / size_of::<f32>();
+        return match field {
+            "offset" => Some((start, 2)),
+            "scale" => Some((start + 2, 2)),
+            "rotation" => Some((start + 4, 1)),
             _ => None,
         };
     }
-    if path.ends_with("pbrSpecularGlossiness/specularFactor") {
-        return Some((48, 3));
-    }
-    if path.ends_with("/diffuseFactor") {
+    if path == "extensions/KHR_materials_pbrSpecularGlossiness/diffuseFactor" {
         return Some((0, 4));
     }
     PROPERTIES
         .iter()
-        .find(|(field, _, _)| {
-            path == *field || path.strip_suffix(*field).is_some_and(|p| p.ends_with('/'))
-        })
-        .map(|(_, at, default)| (*at, default.len()))
-}
-
-fn source<'a>(item: &'a Value, name: &str) -> Option<&'a Value> {
-    let extension = match name {
-        "baseColorTexture"
-        | "baseColorFactor"
-        | "metallicRoughnessTexture"
-        | "metallicFactor"
-        | "roughnessFactor" => return item.get("pbrMetallicRoughness"),
-        "emissiveStrength" => "KHR_materials_emissive_strength",
-        "ior" => "KHR_materials_ior",
-        "attenuationColor" | "attenuationDistance" | "thicknessFactor" | "thicknessTexture" => {
-            "KHR_materials_volume"
-        }
-        "dispersion" => "KHR_materials_dispersion",
-        "glossinessFactor" | "specularFactorRGB" | "specularGlossinessTexture" => {
-            "KHR_materials_pbrSpecularGlossiness"
-        }
-        n if n.starts_with("clearcoat") => "KHR_materials_clearcoat",
-        n if n.starts_with("sheen") => "KHR_materials_sheen",
-        n if n.starts_with("specular") => "KHR_materials_specular",
-        n if n.starts_with("transmission") => "KHR_materials_transmission",
-        n if n.starts_with("diffuseTransmission") => "KHR_materials_diffuse_transmission",
-        n if n.starts_with("iridescence") => "KHR_materials_iridescence",
-        n if n.starts_with("anisotropy") => "KHR_materials_anisotropy",
-        n if n.starts_with("retroreflection") => "KHR_materials_retroreflection",
-        n if n.starts_with("scatter") => "KHR_materials_scatter",
-        _ => return Some(item),
-    };
-    item.extension(extension)
+        .find(|(field, _, _)| path == *field)
+        .map(|(_, offset, default)| (*offset, default.len()))
 }
 
 impl Material {
     pub(crate) fn load(item: &Value, textures: usize) -> Result<Self> {
         let mut factors = [0.; 56];
         for &(field, offset, default) in PROPERTIES {
-            let key = if field == "specularFactorRGB" {
-                "specularFactor"
-            } else {
-                field
-            };
-            let value = key
-                .split('/')
-                .fold(source(item, field), |v, key| v.and_then(|v| v.get(key)));
+            let value = at(item, field);
             let values = &mut factors[offset..offset + default.len()];
             match value {
                 None => values.copy_from_slice(default),
                 Some(value) if default.len() == 1 => values[0] = value.number()?,
-                Some(value) => {
-                    let components = value.values()?;
-                    if components.len() != default.len() {
-                        return Err(Error::Input);
-                    }
-                    for (dst, component) in values.iter_mut().zip(components) {
-                        *dst = component.number()?;
-                    }
-                }
+                Some(value) => value.read_floats(values)?,
             }
         }
         factors[13] = match item.text("alphaMode").unwrap_or("OPAQUE") {
@@ -269,15 +229,11 @@ impl Material {
             "BLEND" => 2.,
             _ => return Err(Error::Input),
         };
-        factors[14] = u8::from(
-            item.get("doubleSided")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false),
-        ) as f32;
+        factors[14] = u8::from(item.flag("doubleSided", false)?) as f32;
         factors[15] = u8::from(item.extension("KHR_materials_unlit").is_some()) as f32;
         let mut maps = [TextureMap::default(); MAPS.len()];
         for (slot, &key) in MAPS.iter().enumerate() {
-            if let Some(value) = source(item, key).and_then(|v| v.get(key)) {
+            if let Some(value) = at(item, key) {
                 maps[slot] = TextureMap::load(value, textures)?;
             }
         }

@@ -1,5 +1,4 @@
 use super::accessor::{Attribute, Layout};
-use super::draco::Draco;
 use crate::json::*;
 use crate::{Error, Result};
 use std::borrow::Cow;
@@ -90,7 +89,6 @@ pub(super) struct Document<'a> {
     buffers: Vec<OnceCell<Cow<'a, [u8]>>>,
     decoded: Vec<OnceCell<Vec<u32>>>,
     sparse: Vec<OnceCell<Vec<u8>>>,
-    draco: Vec<OnceCell<Vec<OnceCell<Draco>>>>,
     layouts: Vec<OnceCell<Layout>>,
     allocated: Cell<usize>,
 }
@@ -125,7 +123,6 @@ impl<'a> Document<'a> {
             buffers: slots(root.list("buffers")?.len()),
             sparse: slots(root.list("accessors")?.len()),
             decoded: slots(count),
-            draco: slots(root.list("meshes")?.len()),
             layouts: slots(root.list("accessors")?.len()),
             bin: parts.bin,
             root,
@@ -230,25 +227,6 @@ impl<'a> Document<'a> {
             Ok(out)
         })?;
         Ok(&bytemuck::cast_slice(bytes)[..length])
-    }
-
-    pub fn compressed(
-        &self,
-        mesh: usize,
-        slot: usize,
-        primitive: &Value,
-    ) -> Result<Option<&Draco>> {
-        let Some(ext) = primitive.extension("KHR_draco_mesh_compression") else {
-            return Ok(None);
-        };
-        let bank = self.draco.get(mesh).ok_or(Error::Input)?;
-        let primitives = cached(bank, || {
-            Ok(slots(
-                self.root.entry("meshes", mesh)?.list("primitives")?.len(),
-            ))
-        })?;
-        let cell = primitives.get(slot).ok_or(Error::Input)?;
-        cached(cell, || Draco::decode(self, primitive, ext)).map(Some)
     }
 
     fn segment(&self, info: &Value) -> Result<(&[u8], &Value)> {

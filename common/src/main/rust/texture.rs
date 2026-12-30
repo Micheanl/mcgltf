@@ -1,107 +1,142 @@
+use crate::document::Document;
 use crate::{Error, Result};
 use basisu_c_sys::{TranscodeTargetFormat, transcoder};
 use image_webp::WebPDecoder;
 use ktx2::{Format, Reader};
+use png::{BitDepth, Decoder, Transformations};
 use std::io::Cursor;
 use std::sync::Once;
-
-mod jpeg;
-mod raster;
+use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+use zune_jpeg::JpegDecoder;
 
 const MAX_BYTES: usize = 256 << 20;
 const ETC1S_RRR: u32 = 3;
 const ETC1S_GGG: u32 = 4;
 const UASTC_RRRG: u32 = 5;
 
-enum Image<'a> {
-    Png(u32, u32),
-    Jpeg(Box<jpeg::Image<'a>>),
-    WebP(WebPDecoder<Cursor<&'a [u8]>>),
-    Ktx(Reader<&'a [u8]>),
+pub struct ImageData {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
 }
 
-impl<'a> Image<'a> {
-    fn open(input: &'a [u8]) -> Result<Self> {
-        if input.len() > MAX_BYTES {
-            return Err(Error::Input);
+impl ImageData {
+    fn allocate(doc: &Document<'_>, (width, height): (u32, u32)) -> Result<Self> {
+        let count = u64::from(width) * u64::from(height);
+        if count == 0 || count > MAX_BYTES as u64 / 4 {
+            return Err(Error::Capacity);
         }
-        if input.starts_with(jpeg::SIGNATURE) {
-            return jpeg::Image::open(input).map(Self::Jpeg);
+        let size = count as usize * 4;
+        doc.claim(size)?;
+        Ok(Self {
+            width,
+            height,
+            pixels: vec![0; size],
+        })
+    }
+
+    fn expand(mut self, channels: usize) -> Result<Self> {
+        if channels == 4 {
+            return Ok(self);
         }
-        if input.starts_with(raster::SIGNATURE) {
-            let mut decoder = png::Decoder::new(Cursor::new(input));
-            let info = decoder.read_header_info().map_err(|_| Error::Input)?;
-            return Ok(Self::Png(info.width, info.height));
+        // Expand backwards so the RGBA destination can share the input allocation.
+        for i in (0..self.pixels.len() / 4).rev() {
+            let src = &self.pixels[i * channels..];
+            let rgba = match channels {
+                1 => [src[0], src[0], src[0], 255],
+                2 => [src[0], src[0], src[0], src[1]],
+                3 => [src[0], src[1], src[2], 255],
+                _ => return Err(Error::Unsupported),
+            };
+            self.pixels[4 * i..4 * i + 4].copy_from_slice(&rgba);
         }
-        if input.starts_with(b"RIFF") && input.get(8..12) == Some(b"WEBP") {
-            let mut decoder = WebPDecoder::new(Cursor::new(input)).map_err(|_| Error::Input)?;
-            decoder.set_memory_limit(MAX_BYTES);
-            return Ok(Self::WebP(decoder));
-        }
-        let reader = Reader::new(input).map_err(|_| Error::Input)?;
-        let header = reader.header();
-        if header.face_count != 1
-            || header.pixel_depth != 0
-            || header.layer_count != 0
-            || reader
-                .levels()
-                .any(|mip| mip.uncompressed_byte_length > MAX_BYTES as u64)
+        Ok(self)
+    }
+}
+
+pub fn load(input: &[u8], doc: &Document<'_>) -> Result<ImageData> {
+    if input.len() > MAX_BYTES {
+        return Err(Error::Capacity);
+    }
+    if input.starts_with(b"\x89PNG\r\n\x1a\n") {
+        let mut decoder = Decoder::new(Cursor::new(input));
+        decoder.set_ignore_text_chunk(true);
+        decoder.set_ignore_iccp_chunk(true);
+        decoder
+            .set_transformations(Transformations::normalize_to_color8() | Transformations::ALPHA);
+        let mut reader = decoder.read_info().map_err(|_| Error::Input)?;
+        let mut image = ImageData::allocate(doc, reader.info().size())?;
+        let frame = reader
+            .next_frame(&mut image.pixels)
+            .map_err(|_| Error::Input)?;
+        if (frame.width, frame.height) != (image.width, image.height)
+            || frame.bit_depth != BitDepth::Eight
+            || frame.color_type == png::ColorType::Indexed
         {
             return Err(Error::Unsupported);
         }
-        Ok(Self::Ktx(reader))
+        return image.expand(frame.color_type.samples());
     }
-
-    fn dimensions(&self) -> Result<(u32, u32)> {
-        let (width, height) = match self {
-            Self::Png(width, height) => (*width, *height),
-            Self::Jpeg(image) => image.dimensions,
-            Self::WebP(decoder) => decoder.dimensions(),
-            Self::Ktx(reader) => (reader.header().pixel_width, reader.header().pixel_height),
+    if input.starts_with(&[255, 216, 255]) {
+        let options = DecoderOptions::default()
+            .set_max_width(u16::MAX as usize)
+            .set_max_height(u16::MAX as usize)
+            .jpeg_set_out_colorspace(ColorSpace::RGBA);
+        let mut decoder = JpegDecoder::new_with_options(ZCursor::new(input), options);
+        decoder.decode_headers().map_err(|_| Error::Input)?;
+        let (w, h) = decoder.dimensions().ok_or(Error::Input)?;
+        let mut image = ImageData::allocate(doc, (w as u32, h as u32))?;
+        let n = decoder.output_buffer_size().ok_or(Error::Input)?;
+        decoder
+            .decode_into(image.pixels.get_mut(..n).ok_or(Error::Layout)?)
+            .map_err(|_| Error::Input)?;
+        let channels = match decoder.output_colorspace() {
+            Some(ColorSpace::RGBA) => 4,
+            Some(ColorSpace::Luma) => 1,
+            _ => return Err(Error::Unsupported),
         };
-        if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MAX_BYTES as u64 / 4
+        if n * 4 != image.pixels.len() * channels {
+            return Err(Error::Layout);
+        }
+        return image.expand(channels);
+    }
+    if input.starts_with(b"RIFF") && input.get(8..12) == Some(b"WEBP") {
+        let mut decoder = WebPDecoder::new(Cursor::new(input)).map_err(|_| Error::Input)?;
+        decoder.set_memory_limit(MAX_BYTES);
+        let mut image = ImageData::allocate(doc, decoder.dimensions())?;
+        let inputs = if decoder.has_alpha() { 4 } else { 3 };
+        let bytes = image.pixels.len() / 4 * inputs;
+        decoder
+            .read_image(&mut image.pixels[..bytes])
+            .map_err(|_| Error::Input)?;
+        return image.expand(inputs);
+    }
+    let reader = Reader::new(input).map_err(|_| Error::Input)?;
+    let h = reader.header();
+    if h.face_count != 1
+        || h.pixel_depth != 0
+        || h.layer_count != 0
+        || reader
+            .levels()
+            .any(|level| level.uncompressed_byte_length > MAX_BYTES as u64)
+    {
+        return Err(Error::Unsupported);
+    }
+    let mut image = ImageData::allocate(doc, (h.pixel_width, h.pixel_height))?;
+    match h.format {
+        Some(Format::R8G8B8A8_UNORM | Format::R8G8B8A8_SRGB)
+            if h.supercompression_scheme.is_none() =>
         {
-            return Err(Error::Input);
-        }
-        Ok((width, height))
-    }
-
-    fn rgba(self, input: &[u8], pixels: &mut [u8]) -> Result<()> {
-        let (width, height) = self.dimensions()?;
-        if pixels.len() != (width * height) as usize * 4 {
-            return Err(Error::Capacity);
-        }
-        match self {
-            Self::Png(..) => raster::rgba(input, width, height, pixels)?,
-            Self::Jpeg(mut image) => image.rgba(pixels)?,
-            Self::WebP(mut decoder) => {
-                let size = decoder.output_buffer_size().ok_or(Error::Input)?;
-                decoder
-                    .read_image(pixels.get_mut(..size).ok_or(Error::Capacity)?)
-                    .map_err(|_| Error::Input)?;
-                if !decoder.has_alpha() {
-                    for i in (0..(width * height) as usize).rev() {
-                        pixels.copy_within(i * 3..i * 3 + 3, i * 4);
-                        pixels[i * 4 + 3] = 255;
-                    }
-                }
+            let pixels = reader.levels().next().ok_or(Error::Input)?.data;
+            if pixels.len() != image.pixels.len() {
+                return Err(Error::Layout);
             }
-            Self::Ktx(reader) => match reader.header().format {
-                Some(Format::R8G8B8A8_UNORM | Format::R8G8B8A8_SRGB)
-                    if reader.header().supercompression_scheme.is_none() =>
-                {
-                    let first = reader.levels().next().ok_or(Error::Input)?.data;
-                    if first.len() != pixels.len() {
-                        return Err(Error::Input);
-                    }
-                    pixels.copy_from_slice(first);
-                }
-                None => transcode(input, width, height, pixels)?,
-                _ => return Err(Error::Unsupported),
-            },
+            image.pixels.copy_from_slice(pixels);
         }
-        Ok(())
+        None => transcode(input, image.width, image.height, &mut image.pixels)?,
+        _ => return Err(Error::Unsupported),
     }
+    Ok(image)
 }
 
 struct Transcoder(u64);
@@ -163,24 +198,4 @@ fn transcode(input: &[u8], width: u32, height: u32, pixels: &mut [u8]) -> Result
         }
     }
     Ok(())
-}
-
-pub struct ImageData {
-    pub width: u32,
-    pub height: u32,
-    pub pixels: Vec<u8>,
-}
-
-pub fn load(bytes: &[u8], document: &crate::document::Document<'_>) -> Result<ImageData> {
-    let image = Image::open(bytes)?;
-    let (width, height) = image.dimensions()?;
-    let size = (width * height * 4) as usize;
-    document.claim(size)?;
-    let mut pixels = vec![0; size];
-    image.rgba(bytes, &mut pixels)?;
-    Ok(ImageData {
-        width,
-        height,
-        pixels,
-    })
 }

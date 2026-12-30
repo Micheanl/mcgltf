@@ -18,7 +18,9 @@ pub trait Json {
     fn id(&self, key: &str) -> Result<usize>;
     fn index_of(&self, key: &str) -> Result<Option<usize>>;
     fn uint(&self, key: &str, default: u32) -> Result<u32>;
+    fn flag(&self, key: &str, default: bool) -> Result<bool>;
     fn number(&self) -> Result<f32>;
+    fn read_floats(&self, target: &mut [f32]) -> Result<()>;
     fn float(&self, key: &str, default: f32) -> Result<f32>;
     fn vector<const N: usize>(&self) -> Result<[f32; N]>;
     fn vec_or<const N: usize>(&self, key: &str, default: [f32; N]) -> Result<[f32; N]>;
@@ -55,6 +57,10 @@ impl Json for Value {
     fn uint(&self, key: &str, default: u32) -> Result<u32> {
         self.get(key).map_or(Ok(default), Json::unsigned)
     }
+    fn flag(&self, key: &str, default: bool) -> Result<bool> {
+        self.get(key)
+            .map_or(Ok(default), |v| v.as_bool().ok_or(Error::Input))
+    }
     fn number(&self) -> Result<f32> {
         self.as_raw_number()
             .and_then(|n| n.as_str().parse::<f32>().ok())
@@ -64,15 +70,19 @@ impl Json for Value {
     fn float(&self, key: &str, default: f32) -> Result<f32> {
         self.get(key).map_or(Ok(default), Json::number)
     }
-    fn vector<const N: usize>(&self) -> Result<[f32; N]> {
-        let mut result = [0.0; N];
+    fn read_floats(&self, target: &mut [f32]) -> Result<()> {
         let values = self.values()?;
-        if values.len() != N {
-            return Err(Error::Input);
+        if values.len() != target.len() {
+            return Err(Error::Layout);
         }
-        for (dst, v) in result.iter_mut().zip(values) {
+        for (dst, v) in target.iter_mut().zip(values) {
             *dst = v.number()?;
         }
+        Ok(())
+    }
+    fn vector<const N: usize>(&self) -> Result<[f32; N]> {
+        let mut result = [0.; N];
+        self.read_floats(&mut result)?;
         Ok(result)
     }
     fn vec_or<const N: usize>(&self, key: &str, default: [f32; N]) -> Result<[f32; N]> {

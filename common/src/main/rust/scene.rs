@@ -5,7 +5,7 @@ use crate::json::{Json, JsonValueTrait, Value};
 use crate::material::{self, Material, Texture};
 use crate::{Error, ImageData, Result};
 use glam::{Mat4, Quat, Vec3};
-use std::collections::VecDeque;
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Transform {
@@ -163,11 +163,11 @@ fn hierarchy(nodes: &mut [Node]) -> Result<(Vec<usize>, Vec<usize>)> {
         .enumerate()
         .filter_map(|(i, n)| n.parent.is_none().then_some(i))
         .collect();
-    let mut queue = VecDeque::from(roots.clone());
-    let mut order = Vec::with_capacity(nodes.len());
-    while let Some(id) = queue.pop_front() {
-        order.push(id);
-        queue.extend(nodes[id].children.iter().copied());
+    let mut order = roots.clone();
+    let mut i = 0;
+    while i < order.len() {
+        order.extend_from_slice(&nodes[order[i]].children);
+        i += 1;
     }
     if nodes.len() != order.len() {
         return Err(Error::Input);
@@ -188,13 +188,16 @@ fn cameras(root: &Value) -> Result<Vec<Camera>> {
                     lens.required("yfov")?.number()?,
                     lens.float("aspectRatio", 0.)?,
                 ),
-                "orthographic" if far.is_finite() => (
+                "orthographic" if near >= 0. && far.is_finite() => (
                     lens.required("xmag")?.number()?,
                     lens.required("ymag")?.number()?,
                 ),
                 _ => return Err(Error::Input),
             };
-            if far <= near || a <= 0. || b < 0. || kind == "orthographic" && b == 0. {
+            if far <= near
+                || a <= 0.
+                || b <= 0. && (kind == "orthographic" || lens.get("aspectRatio").is_some())
+            {
                 return Err(Error::Input);
             }
             Ok(Camera {
@@ -222,12 +225,16 @@ fn lights(root: &Value) -> Result<Vec<Light>> {
             let [r, g, b] = item.vec_or("color", [1.; 3])?;
             let spot = item.get("spot");
             let inner = spot.map_or(Ok(0.), |s| s.float("innerConeAngle", 0.))?;
-            let outer = spot.map_or(Ok(std::f32::consts::FRAC_PI_4), |s| {
-                s.float("outerConeAngle", 0.)
-            })?;
+            let outer = spot.map_or(Ok(FRAC_PI_4), |s| s.float("outerConeAngle", FRAC_PI_4))?;
             let range = item.float("range", f32::INFINITY)?;
             let intensity = item.float("intensity", 1.)?;
-            if inner < 0. || outer <= inner || range <= 0. || intensity < 0. {
+            if inner < 0.
+                || outer <= inner
+                || outer > FRAC_PI_2
+                || range <= 0.
+                || intensity < 0.
+                || ![r, g, b].into_iter().all(|c| (0.0..=1.0).contains(&c))
+            {
                 return Err(Error::Input);
             }
             Ok(Light {
@@ -262,8 +269,7 @@ impl Model {
         let meshes = root
             .list("meshes")?
             .iter()
-            .enumerate()
-            .map(|(id, m)| Mesh::load(&doc, id, m, &mut primitives, &materials, variants.len()))
+            .map(|m| Mesh::load(&doc, m, &mut primitives, &materials, variants.len()))
             .collect::<Result<Vec<_>>>()?;
         let entries = root.list("nodes")?;
         let skins = skeletons(&doc, entries.len())?;
@@ -288,13 +294,7 @@ impl Model {
                 let m = meshes.get(id).ok_or(Error::Input)?;
                 weights = m.weights.clone();
                 if let Some(values) = item.get("weights") {
-                    let values = values.values()?;
-                    if values.len() != weights.len() {
-                        return Err(Error::Layout);
-                    }
-                    for (dst, v) in weights.iter_mut().zip(values) {
-                        *dst = v.number()?;
-                    }
+                    values.read_floats(&mut weights)?;
                 }
                 if let Some(id) = skin {
                     let skeleton = skins.get(id).ok_or(Error::Input)?;
@@ -332,8 +332,7 @@ impl Model {
             };
             let visible = item
                 .extension("KHR_node_visibility")
-                .and_then(|v| v.get("visible"))
-                .map_or(Ok(true), |v| v.as_bool().ok_or(Error::Input))?;
+                .map_or(Ok(true), |v| v.flag("visible", true))?;
             nodes.push(Node {
                 visible,
                 name: name(item),

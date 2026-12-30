@@ -1,5 +1,6 @@
 use crate::json::*;
 use crate::{Error, Result};
+use draco_core::{PointAttribute, PointIndex};
 use std::ops::RangeInclusive;
 
 const BYTE: u32 = 5120;
@@ -15,13 +16,19 @@ pub(super) struct Layout {
     pub stride: u32,
     pub count: u32,
     pub width: u32,
-    pub normalized: u32,
+    pub normalized: bool,
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct Attribute<'a> {
     pub layout: Layout,
-    data: &'a [u8],
+    data: Source<'a>,
+}
+
+#[derive(Clone, Copy)]
+enum Source<'a> {
+    Bytes(&'a [u8]),
+    Mapped(&'a PointAttribute),
 }
 
 impl Layout {
@@ -39,12 +46,8 @@ impl Layout {
         if count == 0 {
             return Err(Error::Input);
         }
-        let normalized = u32::from(
-            info.get("normalized")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false),
-        );
-        if normalized != 0 && matches!(kind, FLOAT | UNSIGNED_INT) {
+        let normalized = info.flag("normalized", false)?;
+        if normalized && matches!(kind, FLOAT | UNSIGNED_INT) {
             return Err(Error::Layout);
         }
         Ok(Self {
@@ -65,7 +68,7 @@ impl Layout {
             stride: Self::bytes(kind)?,
             count,
             width: 1,
-            normalized: 0,
+            normalized: false,
         })
     }
 
@@ -87,7 +90,7 @@ impl Layout {
 
     pub fn open(self, data: &[u8]) -> Result<Attribute<'_>> {
         let bytes = Self::bytes(self.kind)?;
-        if self.count == 0 || !matches!(self.width, 1..=4 | 16) || self.normalized > 1 {
+        if self.count == 0 || !matches!(self.width, 1..=4 | 16) {
             return Err(Error::Input);
         }
         let element = bytes * self.width;
@@ -95,11 +98,27 @@ impl Layout {
         if self.stride < element || end > data.len() as u64 {
             return Err(Error::Layout);
         }
-        Ok(Attribute { layout: self, data })
+        Ok(Attribute {
+            layout: self,
+            data: Source::Bytes(data),
+        })
     }
 }
 
-impl Attribute<'_> {
+impl<'a> Attribute<'a> {
+    pub fn mapped(layout: Layout, source: &'a PointAttribute) -> Result<Self> {
+        if source.is_mapping_identity()
+            && source.byte_stride() == layout.stride as i64
+            && source.byte_offset() == 0
+        {
+            return layout.open(source.buffer().data());
+        }
+        Ok(Self {
+            layout,
+            data: Source::Mapped(source),
+        })
+    }
+
     pub fn checked(self, count: u32, width: RangeInclusive<u32>) -> Result<Self> {
         if !width.contains(&self.layout.width)
             || count != self.layout.count
@@ -118,11 +137,14 @@ impl Attribute<'_> {
         if id >= self.layout.count {
             return Err(Error::Input);
         }
-        Ok(&self.data[id as usize * self.layout.stride as usize..])
+        match self.data {
+            Source::Bytes(data) => Ok(&data[id as usize * self.layout.stride as usize..]),
+            Source::Mapped(source) => source.value_bytes(PointIndex(id)).ok_or(Error::Layout),
+        }
     }
 
     pub fn index(&self, i: u32) -> Result<u32> {
-        if self.layout.normalized != 0 || self.layout.width != 1 {
+        if self.layout.normalized || self.layout.width != 1 {
             return Err(Error::Layout);
         }
         let row = self.row(i)?;
@@ -139,7 +161,7 @@ impl Attribute<'_> {
             return Err(Error::Input);
         }
         let row = self.row(id)?;
-        let normalized = self.layout.normalized != 0;
+        let normalized = self.layout.normalized;
         let result = match self.layout.kind {
             FLOAT => {
                 let words = row.as_chunks::<4>().0;

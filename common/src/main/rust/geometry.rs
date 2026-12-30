@@ -1,5 +1,6 @@
 use crate::accessor::{Attribute, FLOAT, UNSIGNED_BYTE, UNSIGNED_SHORT};
 use crate::document::Document;
+use crate::draco::Draco;
 use crate::json::{Json, JsonValueTrait, Value};
 use crate::{Error, Result};
 use bytemuck::{Pod, Zeroable};
@@ -189,16 +190,18 @@ fn vectors(doc: &Document<'_>, target: &Value, field: &str, count: u32) -> Resul
 impl Primitive {
     pub(crate) fn load(
         doc: &Document<'_>,
-        mesh: usize,
-        slot: usize,
         part: &Value,
         materials: &[crate::Material],
         variant_count: usize,
     ) -> Result<Self> {
-        let compressed = doc.compressed(mesh, slot, part)?;
+        let compressed = part
+            .extension("KHR_draco_mesh_compression")
+            .map(|ext| Draco::decode(doc, part, ext))
+            .transpose()?;
         let attributes = part.required("attributes")?;
         let get = |id: usize| {
             compressed
+                .as_ref()
                 .and_then(|d| d.field(id))
                 .unwrap_or_else(|| doc.accessor(id))
         };
@@ -216,19 +219,19 @@ impl Primitive {
         let colors = field("COLOR_0", 3..=4)?;
         let uv = field("TEXCOORD_0", 2..=2)?;
         let uv1 = field("TEXCOORD_1", 2..=2)?;
-        let (index_view, mode) = if let Some(data) = compressed {
-            (Some(data.indices()?), 4)
-        } else {
-            (
-                part.index_of("indices")?
-                    .map(|id| doc.accessor(id))
-                    .transpose()?,
-                part.uint("mode", 4)?,
-            )
-        };
         doc.claim(count as usize * size_of::<Vertex>())?;
-        let (topology, indices) = indices(index_view, count, mode)?;
-        doc.claim(std::mem::size_of_val(indices.as_slice()))?;
+        let (topology, indices, shared) = if let Some(data) = &compressed {
+            (Topology::Triangles, data.indices()?, true)
+        } else {
+            let accessor = part
+                .index_of("indices")?
+                .map(|id| doc.accessor(id))
+                .transpose()?;
+            let mode = part.uint("mode", 4)?;
+            let (topology, indices) = indices(accessor, count, mode)?;
+            doc.claim(std::mem::size_of_val(indices.as_slice()))?;
+            (topology, indices, accessor.is_some() || mode != 4)
+        };
         let material_count = materials.len() - 1;
         let material = match part.index_of("material")? {
             None => material_count,
@@ -273,8 +276,8 @@ impl Primitive {
                 (None, None) => break,
                 (Some(j), Some(w))
                     if matches!(j.layout.kind, UNSIGNED_BYTE | UNSIGNED_SHORT)
-                        && j.layout.normalized == 0
-                        && (w.layout.kind == FLOAT || w.layout.normalized == 1) =>
+                        && !j.layout.normalized
+                        && (w.layout.kind == FLOAT || w.layout.normalized) =>
                 {
                     (j, w)
                 }
@@ -313,10 +316,7 @@ impl Primitive {
             min: Vec3::ZERO,
             max: Vec3::ZERO,
         };
-        if normals.is_none()
-            && topology == Topology::Triangles
-            && (index_view.is_some() || mode != 4)
-        {
+        if normals.is_none() && topology == Topology::Triangles && shared {
             result.split_faces(doc)?;
         }
         if normals.is_none() || tangents.is_none() {
@@ -364,7 +364,6 @@ impl Primitive {
 impl Mesh {
     pub fn load(
         doc: &Document<'_>,
-        id: usize,
         item: &Value,
         parts: &mut Vec<Primitive>,
         materials: &[crate::Material],
@@ -372,8 +371,8 @@ impl Mesh {
     ) -> Result<Self> {
         let start = parts.len();
         let mut count = None;
-        for (slot, part) in item.list("primitives")?.iter().enumerate() {
-            let primitive = Primitive::load(doc, id, slot, part, materials, variants)?;
+        for part in item.list("primitives")? {
+            let primitive = Primitive::load(doc, part, materials, variants)?;
             if count
                 .replace(primitive.morphs.len())
                 .is_some_and(|n| n != primitive.morphs.len())
@@ -383,15 +382,10 @@ impl Mesh {
             parts.push(primitive);
         }
         let count = count.ok_or(Error::Input)?;
-        let weights = if let Some(values) = item.get("weights") {
-            let values = values.values()?;
-            if values.len() != count {
-                return Err(Error::Input);
-            }
-            values.iter().map(Json::number).collect::<Result<_>>()?
-        } else {
-            vec![0.; count]
-        };
+        let mut weights = vec![0.; count];
+        if let Some(values) = item.get("weights") {
+            values.read_floats(&mut weights)?;
+        }
         let names = item.get("extras").and_then(|e| e.get("targetNames"));
         let targets = (0..count)
             .map(|i| {
