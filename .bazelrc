@@ -1,10 +1,14 @@
 build --experimental_convenience_symlinks=ignore
 build --jobs=4
+build --disk_cache=~/.cache/mcgltf/bazel
+build --experimental_disk_cache_gc_max_size=2G
+build --remote_download_outputs=all
 build --host_action_env=CCACHE_DISABLE=1
 build --java_language_version=25
 build --java_runtime_version=remotejdk_25
 build --tool_java_language_version=25
 build --tool_java_runtime_version=remotejdk_25
+build --experimental_java_classpath=off
 build --javacopt=-Xlint:all
 build --javacopt=-Werror
 build --host_javacopt=-Xlint:all

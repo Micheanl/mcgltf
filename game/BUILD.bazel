@@ -14,8 +14,11 @@ java_binary(
     name = "remap",
     srcs = ["JarRemapper.java"],
     jvm_flags = [
+        "-Xms64m",
         "-Xmx896m",
         "-XX:ActiveProcessorCount=3",
+        "-XX:TieredStopAtLevel=1",
+        "-XX:+UseCompactObjectHeaders",
     ],
     main_class = "github.micheanl.mcgltf.game.JarRemapper",
     deps = [":tiny_remapper"],
