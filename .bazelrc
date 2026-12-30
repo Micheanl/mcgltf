@@ -10,3 +10,6 @@ build --javacopt=-Werror
 build --host_javacopt=-Xlint:all
 build --host_javacopt=-Werror
 build --nosandbox_default_allow_network
+
+build:idea-local-jdk --java_runtime_version=local_jdk
+build:idea-local-jdk --@rules_java//toolchains:incompatible_language_version_bootclasspath=false
