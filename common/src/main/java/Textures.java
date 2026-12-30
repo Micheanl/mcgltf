@@ -32,7 +32,7 @@ final class Textures implements AutoCloseable {
         }
 
         RenderLayers use() {
-            frame = TextureResources.frame;
+            frame = TextureResources.frame();
             return layers;
         }
     }
@@ -53,12 +53,11 @@ final class Textures implements AutoCloseable {
     private <T> Texture<T> acquire(Map<Long, ArrayList<Texture<T>>> group, long key, T state, boolean shader) {
         var slots = group.computeIfAbsent(key, ignored -> new ArrayList<>(1));
         Texture<T> free = null;
-        for (int i = 0; i < slots.size(); i++) {
-            var slot = slots.get(i);
+        for (var slot : slots) {
             if (state.equals(slot.state)) {
                 return slot;
             }
-            if (free == null && slot.frame != TextureResources.frame) {
+            if (free == null && slot.frame != TextureResources.frame()) {
                 free = slot;
             }
         }

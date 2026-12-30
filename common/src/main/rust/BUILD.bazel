@@ -9,7 +9,7 @@ rust_shared_library(
         "@platforms//os:windows": "libmcgltf",
         "//conditions:default": "mcgltf",
     }),
-    rustc_flags = ["-Dunsafe-op-in-unsafe-fn"] + select({
+    rustc_flags = ["-Dwarnings"] + select({
         "@platforms//os:linux": ["-Clink-arg=-Wl,-z,defs"],
         "//conditions:default": [],
     }),

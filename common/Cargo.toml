@@ -1,6 +1,6 @@
 [package]
 name = "mcgltf"
-version = "0.1.0"
+version = "0.2.0-dev"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -24,9 +24,6 @@ sonic-rs = "0.5.12"
 thiserror = "2"
 zune-core = "0.5"
 zune-jpeg = "0.5"
-
-[lints.rust]
-unsafe_op_in_unsafe_fn = "deny"
 
 [profile.release]
 lto = "thin"

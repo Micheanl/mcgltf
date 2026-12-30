@@ -8,7 +8,9 @@ import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.texture.TextureProvider2d;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
+import org.jspecify.annotations.NullMarked;
 
+@NullMarked
 final class TextureUpload extends TextureProvider2d {
     private final int width;
     private final int height;

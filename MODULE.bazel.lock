@@ -219,7 +219,7 @@
   "moduleExtensions": {
     "//game:repositories.bzl%minecraft": {
       "general": {
-        "bzlTransitiveDigest": "h0gdwz9YPHEbnovFY1YriExI+OGgzExjBm3PXFzHBBk=",
+        "bzlTransitiveDigest": "ZPzinZUJrIH1BZ5pTCjCDxg2QAVs5p53QJShjbRH5ak=",
         "usagesDigest": "vkn0TOd9DJ2K2+cy4dy6axmse6KSIYhoVi6lROqMcW0=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools",
@@ -720,7 +720,7 @@
   "facts": {
     "@@rules_rust+//crate_universe:extensions.bzl%crate": {
       "crates": {
-        "checksum": "44e55cb71e96fe0caff99abaeeac0e6468e769fb9817baa90a68cc70f1e2bb8d",
+        "checksum": "8c7a9de039e4f4bd99f6c252a064a60003653c14c92c32e3746f509ca07ccada",
         "crates": {
           "adler2 2.0.1": "{\"common_attrs\":{\"edition\":\"2021\"},\"license\":\"0BSD OR MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa\",\"url\":\"https://static.crates.io/crates/adler2/2.0.1/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"adler2\",\"crate_root\":\"src/lib.rs\"}}]}",
           "ahash 0.8.17": "{\"build_script_attrs\":{\"deps\":[{\"id\":\"version_check 0.9.5\",\"target\":\"version_check\"}]},\"common_attrs\":{\"crate_features\":[\"default\",\"getrandom\",\"runtime-rng\",\"std\"],\"deps\":{\"common\":[{\"id\":\"cfg-if 1.0.5\",\"target\":\"cfg_if\"},{\"id\":\"getrandom 0.4.4\",\"target\":\"getrandom\"},{\"id\":\"zerocopy 0.8.66\",\"target\":\"zerocopy\"}],\"selects\":{\"cfg(not(all(target_arch = \\\"arm\\\", target_os = \\\"none\\\")))\":[{\"id\":\"once_cell 1.21.4\",\"target\":\"once_cell\"}]}},\"edition\":\"2018\",\"extra_deps\":[\":build_script_build\"]},\"license\":\"MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860\",\"url\":\"https://static.crates.io/crates/ahash/0.8.17/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"ahash\",\"crate_root\":\"src/lib.rs\"}},{\"BuildScript\":{\"crate_name\":\"build_script_build\",\"crate_root\":\"build.rs\"}}]}",
@@ -766,7 +766,7 @@
           "libc 0.2.192": "{\"build_script_attrs\":{},\"common_attrs\":{\"crate_features\":{\"common\":[],\"selects\":{\"aarch64-apple-darwin\":[\"default\",\"std\"],\"aarch64-unknown-linux-gnu\":[\"default\",\"std\"],\"x86_64-apple-darwin\":[\"default\",\"std\"],\"x86_64-unknown-linux-gnu\":[\"default\",\"std\"]}},\"edition\":\"2021\",\"extra_deps\":[\":build_script_build\"]},\"license\":\"MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308\",\"url\":\"https://static.crates.io/crates/libc/0.2.192/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"libc\",\"crate_root\":\"src/lib.rs\"}},{\"BuildScript\":{\"crate_name\":\"build_script_build\",\"crate_root\":\"build.rs\"}}]}",
           "libloading 0.8.9": "{\"common_attrs\":{\"deps\":{\"common\":[],\"selects\":{\"cfg(unix)\":[{\"id\":\"cfg-if 1.0.5\",\"target\":\"cfg_if\"}],\"cfg(windows)\":[{\"id\":\"windows-link 0.2.1\",\"target\":\"windows_link\"}]}},\"edition\":\"2015\"},\"license\":\"ISC\",\"repository\":{\"Http\":{\"sha256\":\"d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55\",\"url\":\"https://static.crates.io/crates/libloading/0.8.9/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"libloading\",\"crate_root\":\"src/lib.rs\"}}]}",
           "log 0.4.35": "{\"common_attrs\":{\"edition\":\"2021\"},\"license\":\"MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c\",\"url\":\"https://static.crates.io/crates/log/0.4.35/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"log\",\"crate_root\":\"src/lib.rs\"}}]}",
-          "mcgltf 0.1.0": "{\"common_attrs\":{\"deps\":[{\"id\":\"base64-simd 0.8.0\",\"target\":\"base64_simd\"},{\"id\":\"basisu_c_sys 0.9.1\",\"target\":\"basisu_c_sys\"},{\"id\":\"bytemuck 1.25.2\",\"target\":\"bytemuck\"},{\"id\":\"draco-core 2.6.0\",\"target\":\"draco_core\"},{\"id\":\"glam 0.34.4\",\"target\":\"glam\"},{\"id\":\"image-webp 0.2.5\",\"target\":\"image_webp\"},{\"id\":\"ktx2 0.5.0\",\"target\":\"ktx2\"},{\"id\":\"meshopt 0.7.0\",\"target\":\"meshopt\"},{\"id\":\"png 0.18.1\",\"target\":\"png\"},{\"id\":\"sonic-rs 0.5.12\",\"target\":\"sonic_rs\"},{\"id\":\"thiserror 2.0.21\",\"target\":\"thiserror\"},{\"id\":\"zune-core 0.5.5\",\"target\":\"zune_core\"},{\"id\":\"zune-jpeg 0.5.17\",\"target\":\"zune_jpeg\"}],\"edition\":\"2024\"},\"license\":\"MIT\",\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"mcgltf\",\"crate_root\":\"src/main/rust/lib.rs\"}}]}",
+          "mcgltf 0.2.0-dev": "{\"common_attrs\":{\"deps\":[{\"id\":\"base64-simd 0.8.0\",\"target\":\"base64_simd\"},{\"id\":\"basisu_c_sys 0.9.1\",\"target\":\"basisu_c_sys\"},{\"id\":\"bytemuck 1.25.2\",\"target\":\"bytemuck\"},{\"id\":\"draco-core 2.6.0\",\"target\":\"draco_core\"},{\"id\":\"glam 0.34.4\",\"target\":\"glam\"},{\"id\":\"image-webp 0.2.5\",\"target\":\"image_webp\"},{\"id\":\"ktx2 0.5.0\",\"target\":\"ktx2\"},{\"id\":\"meshopt 0.7.0\",\"target\":\"meshopt\"},{\"id\":\"png 0.18.1\",\"target\":\"png\"},{\"id\":\"sonic-rs 0.5.12\",\"target\":\"sonic_rs\"},{\"id\":\"thiserror 2.0.21\",\"target\":\"thiserror\"},{\"id\":\"zune-core 0.5.5\",\"target\":\"zune_core\"},{\"id\":\"zune-jpeg 0.5.17\",\"target\":\"zune_jpeg\"}],\"edition\":\"2024\"},\"license\":\"MIT\",\"repository\":null,\"targets\":[{\"Library\":{\"crate_name\":\"mcgltf\",\"crate_root\":\"src/main/rust/lib.rs\"}}]}",
           "memchr 2.8.4": "{\"common_attrs\":{\"crate_features\":[\"alloc\",\"std\"],\"edition\":\"2021\"},\"license\":\"Unlicense OR MIT\",\"repository\":{\"Http\":{\"sha256\":\"4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36\",\"url\":\"https://static.crates.io/crates/memchr/2.8.4/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"memchr\",\"crate_root\":\"src/lib.rs\"}}]}",
           "meshopt 0.7.0": "{\"build_script_attrs\":{\"deps\":[{\"id\":\"cc 1.15.0\",\"target\":\"cc\"}]},\"common_attrs\":{\"deps\":[{\"id\":\"bitflags 2.13.2\",\"target\":\"bitflags\"},{\"id\":\"float-cmp 0.10.0\",\"target\":\"float_cmp\"},{\"id\":\"thiserror 2.0.21\",\"target\":\"thiserror\"}],\"edition\":\"2024\",\"extra_deps\":[\":build_script_build\"]},\"license\":\"MIT OR Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"a403c16e3ca5752600e1d4c5ba3ba2a6496f407ded66e767f05279514363f461\",\"url\":\"https://static.crates.io/crates/meshopt/0.7.0/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"meshopt\",\"crate_root\":\"src/lib.rs\"}},{\"BuildScript\":{\"crate_name\":\"build_script_build\",\"crate_root\":\"build.rs\"}}]}",
           "minimal-lexical 0.2.1": "{\"common_attrs\":{\"crate_features\":[\"std\"],\"edition\":\"2018\"},\"license\":\"MIT/Apache-2.0\",\"repository\":{\"Http\":{\"sha256\":\"68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a\",\"url\":\"https://static.crates.io/crates/minimal-lexical/0.2.1/download\"}},\"targets\":[{\"Library\":{\"crate_name\":\"minimal_lexical\",\"crate_root\":\"src/lib.rs\"}}]}",
@@ -851,17 +851,17 @@
         "inputs": {
           "cargo_bazel_version": "\"0.18.0\"",
           "cargo_config": "\"sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b\"",
-          "cargo_lock": "\"sha256:88b06cb29e588c0d1006bb378ccfd834b63b98e5e73740358fd294350eca2b3b\"",
+          "cargo_lock": "\"sha256:db6f85fcdc5a900766d1515a82a65d8ad002887a26eaa4d91fe243091f30ac32\"",
           "direct_packages": "\"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"",
-          "manifests": "\"sha256:10445295e0da681ef1c40bbd3a5e55e0bd4e1236a84003e9d0f4845c4f4c1100\"",
-          "resolution": "\"sha256:6e32ec6197442b0902668efc4b2347bbb53233cbe246e47b55ec64bf8d5d421f\"",
+          "manifests": "\"sha256:f6355e16173330e98cb26cf47af12d92a5bc9ff7eab04570555c04c73f21ff24\"",
+          "resolution": "\"sha256:df2de9ad40a82be571287261bedbdaece5115008a47249d3945e4ec23f3a1518\"",
           "resolver_version": "\"2\"",
           "rustc_cfgs": "\"sha256:1dcd6044348195908fe5d3c03c07ea00da56d891770bba9b0ad1887629450018\"",
           "rustc_release": "\"1.100.1\"",
           "supported_platform_triples": "\"sha256:d3d7938ba9352ab60eea5f80e7967d5362404a83c7c64bcdda909ce2ffbd15cd\""
         },
         "workspace_members": {
-          "mcgltf 0.1.0": "\"common\""
+          "mcgltf 0.2.0-dev": "\"common\""
         }
       }
     },

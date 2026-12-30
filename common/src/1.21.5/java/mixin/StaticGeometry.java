@@ -16,7 +16,7 @@ abstract class StaticGeometry {
     @WrapOperation(method = "draw", at = @At(value = "INVOKE",
             target = "Lcom/mojang/blaze3d/vertex/VertexFormat;uploadImmediateVertexBuffer(Ljava/nio/ByteBuffer;)Lcom/mojang/blaze3d/buffers/GpuBuffer;"))
     private GpuBuffer uploadMesh(VertexFormat format, ByteBuffer bytes, Operation<GpuBuffer> upload, MeshData data) {
-        var batch = ((VertexStream.Recorded) (Object) data).batch();
+        var batch = ((VertexStream.Recorded) data).batch();
         if (batch == null) {
             return upload.call(format, bytes);
         }

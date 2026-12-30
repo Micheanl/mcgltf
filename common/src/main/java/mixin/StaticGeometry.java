@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class StaticGeometry {
     @Inject(method = "upload", at = @At("HEAD"), cancellable = true)
     private static void uploadMesh(MeshData data, CallbackInfoReturnable<VertexBuffer> result) {
-        var batch = ((VertexStream.Recorded) (Object) data).batch();
+        var batch = ((VertexStream.Recorded) data).batch();
         if (batch == null) {
             return;
         }
@@ -27,8 +27,7 @@ abstract class StaticGeometry {
             var indices = order == null ? null : ByteBuffer.allocate(order.remaining()).put(order.duplicate()).flip();
             mesh = new MeshBuffer(batch.revision(), indices);
             try {
-                mesh.buffer().bind();
-                mesh.buffer().upload(data);
+                mesh.upload(data);
                 batch.replace(mesh);
             } catch (RuntimeException | Error e) {
                 mesh.close();
@@ -36,7 +35,7 @@ abstract class StaticGeometry {
             }
         } else {
             data.close();
-            mesh.buffer().bind();
+            mesh.bind();
         }
         result.setReturnValue(mesh.buffer());
     }

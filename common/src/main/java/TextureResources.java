@@ -3,18 +3,23 @@ package github.micheanl.mcgltf;
 import github.micheanl.mcgltf.resources.Identifiers;
 import java.io.ByteArrayInputStream;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.packs.resources.Resource;
 
 public final class TextureResources {
     private static final ConcurrentHashMap<Object, byte[]> IMAGES = new ConcurrentHashMap<>();
 
-    static volatile long frame;
+    private static final AtomicLong FRAME = new AtomicLong();
 
     private TextureResources() {}
 
     public static void beginFrame() {
-        frame++;
+        FRAME.incrementAndGet();
+    }
+
+    static long frame() {
+        return FRAME.get();
     }
 
     static void register(String path, byte[] data) {

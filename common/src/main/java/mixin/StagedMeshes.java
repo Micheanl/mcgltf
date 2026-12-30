@@ -24,7 +24,7 @@ abstract class StagedMeshes implements VertexStream.Recorder {
     private void finish(CallbackInfoReturnable<MeshData> result) {
         var mesh = result.getReturnValue();
         if (batch != null && mesh != null) {
-            ((VertexStream.Recorded) (Object) mesh).bind(batch, revision);
+            ((VertexStream.Recorded) mesh).bind(batch, revision);
         }
     }
 }

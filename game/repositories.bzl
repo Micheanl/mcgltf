@@ -6,6 +6,19 @@ load(":versions.bzl", "FABRIC_LOADER", "RELEASES")
 _FABRIC = "https://maven.fabricmc.net/net/fabricmc/"
 _NEO = "https://maven.neoforged.net/releases/net/neoforged/"
 
+def _shader_metadata(ctx):
+    # Older clients describe uniforms and samplers in JSON, newer clients use RenderPipeline.
+    ctx.extract("client.jar", "shader_interface", stripPrefix = "assets/minecraft/shaders/core")
+    path = ctx.path("shader_interface/rendertype_entity_cutout.json")
+    if path.exists:
+        program = json.decode(ctx.read(path))
+        namespaced = ":" in program["vertex"]
+        program["vertex"] = "mcgltf:core/deform" if namespaced else "mcgltf/deform"
+        program["samplers"].extend([{"name": name} for name in ["Sampler3", "Sampler4"]])
+        folder = "mcgltf/shaders/core" if namespaced else "minecraft/shaders/core/mcgltf"
+        ctx.file("src/main/resources/assets/" + folder + "/deform.json", json.encode(program), executable = False)
+    ctx.delete("shader_interface")
+
 def _game(ctx):
     version = ctx.attr.version
     release = RELEASES[version]
@@ -45,11 +58,13 @@ def _game(ctx):
     for task in downloads:
         task.wait()
 
+    _shader_metadata(ctx)
     ctx.extract("fabric_api.jar", "api", stripPrefix = "META-INF/jars")
     ctx.file("BUILD.bazel", """
 package(default_visibility = ["//visibility:public"])
 
 exports_files(["version.json"] + glob(["*.jar", "*.txt"], allow_empty = True))
+filegroup(name = "shader_metadata", srcs = glob(["src/main/resources/**"], allow_empty = True))
 filegroup(name = "libraries", srcs = glob(["lib/*.jar"]))
 filegroup(name = "compile_libraries", srcs = glob(["lib/*.jar"], exclude = ["lib/joml-*.jar"]))
 filegroup(name = "mixin", srcs = glob(["fabric/sponge-mixin-*.jar"]))

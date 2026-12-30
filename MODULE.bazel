@@ -101,6 +101,13 @@ distribution(
 )
 
 http_file(
+    name = "annotations",
+    downloaded_file_path = "annotations.jar",
+    sha256 = "2037be378980d3ba9333e97955f3b2cde392aa124d04ca73ce2eee6657199297",
+    url = "https://repo.maven.apache.org/maven2/org/jetbrains/annotations/26.0.2/annotations-26.0.2.jar",
+)
+
+http_file(
     name = "iris",
     downloaded_file_path = "iris.jar",
     sha256 = "86b1bc1c18d1ea41d2a752a35ec1f1b4bf2fc0f5c957fda5895ba1fcc247f51d",

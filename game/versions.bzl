@@ -33,7 +33,22 @@ def _layer(name):
     root = "src/" + name + "/java/"
     return {file.removeprefix(root): file for file in native.glob([root + "**/*.java"], allow_empty = True)}
 
-def sources(game, resources):
+def _versions_through(game):
     versions = RELEASES.keys()
-    layers = ["main", resources] + versions[:versions.index(game) + 1]
-    return {path: file for name in layers for path, file in _layer(name).items()}.values()
+    return versions[:versions.index(game) + 1]
+
+def sources(game, resources, mixins):
+    layers = ["main", resources] + _versions_through(game)
+    files = {path: file for name in layers for path, file in _layer(name).items()}
+    return [
+        file
+        for path, file in files.items()
+        if not path.startswith("mixin/") or path.removeprefix("mixin/").removesuffix(".java") in mixins
+    ]
+
+def shaders(game):
+    variants = [
+        native.glob(["src/" + version + "/resources/assets/*/shaders/core/**/*.vsh"], allow_empty = True)
+        for version in _versions_through(game)
+    ]
+    return [files for files in variants if files][-1]

@@ -66,7 +66,7 @@ pub struct Instance {
     pub visible: Vec<u8>,
     in_scene: Vec<bool>,
     pub(crate) pose: Pose,
-    palettes: Vec<Vec<Mat4>>,
+    pub(crate) palettes: Vec<Vec<Mat4>>,
     overrides: Vec<(usize, usize, f32)>,
     variant: Option<usize>,
 }
@@ -128,6 +128,7 @@ impl Instance {
             variant: None,
         };
         instance.update()?;
+        instance.deform()?;
         Ok(instance)
     }
 
@@ -181,6 +182,11 @@ impl Instance {
     }
 
     pub fn sample(&mut self, clip: Option<usize>, seconds: f32) -> Result<()> {
+        self.sample_pose(clip, seconds)?;
+        self.deform()
+    }
+
+    pub(crate) fn sample_pose(&mut self, clip: Option<usize>, seconds: f32) -> Result<()> {
         if !seconds.is_finite() {
             return Err(Error::Input);
         }
@@ -234,8 +240,7 @@ impl Instance {
         }
         for batch in &mut self.batches {
             let node = &self.model.nodes[batch.node];
-            let palette = node.skin.map(|i| self.palettes[i].as_slice());
-            let world = if palette.is_some() {
+            let world = if node.skin.is_some() {
                 Mat4::IDENTITY
             } else {
                 self.world[batch.node]
@@ -247,7 +252,16 @@ impl Instance {
                     *dst = world * *local;
                 }
             }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn deform(&mut self) -> Result<()> {
+        for batch in &mut self.batches {
             if !batch.vertices.is_empty() {
+                let palette = self.model.nodes[batch.node]
+                    .skin
+                    .map(|i| self.palettes[i].as_slice());
                 let part = &self.model.primitives[batch.primitive];
                 deform(
                     part,

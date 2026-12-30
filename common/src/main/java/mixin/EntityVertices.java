@@ -75,6 +75,6 @@ abstract class EntityVertices implements VertexStream {
         if (start < 0 || start % 4 != 0 || end - tail <= start || bytes != (end - tail - start) * vertexSize) {
             throw new IllegalArgumentException("Invalid entity vertex range");
         }
-        MemoryUtil.memByteBuffer(vertexPointer + vertexSize - tail * vertexSize - bytes, bytes).get(destination);
+        MemoryUtil.memByteBuffer(vertexPointer + vertexSize - (long) tail * vertexSize - bytes, bytes).get(destination);
     }
 }

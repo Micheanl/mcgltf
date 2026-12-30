@@ -50,6 +50,7 @@ public final class Model implements AutoCloseable {
     public record Primitive(Topology topology, int material, int vertexCount, int indexCount) {}
 
     record Mesh(Primitive primitive, int[] vertices, int[] indices) {}
+    record Buffers(Primitive primitive, ByteBuffer vertices, ByteBuffer indices) {}
     record Image(int width, int height, ByteBuffer pixels) {
         static final Image WHITE = new Image(1, 1, ByteBuffer.allocate(4).putInt(0, -1));
 
@@ -81,7 +82,8 @@ public final class Model implements AutoCloseable {
     private final List<Texture> textures;
     private final List<Primitive> primitives;
     final List<Image> images;
-    final List<Mesh> geometry;
+    final List<Buffers> geometry;
+    private final Mesh[] snapshots;
 
     private Model(Pointer handle, Directory data) {
         this.handle = handle;
@@ -98,11 +100,12 @@ public final class Model implements AutoCloseable {
         textures = data.list(() -> new Texture(data.number(), data.number(), data.number(),
                 data.number(), data.number()));
         geometry = data.list(() -> readGeometry(data));
-        primitives = geometry.stream().map(Mesh::primitive).toList();
+        primitives = geometry.stream().map(Buffers::primitive).toList();
+        snapshots = new Mesh[geometry.size()];
         data.finish();
     }
 
-    private static Mesh readGeometry(Directory data) {
+    private static Buffers readGeometry(Directory data) {
         var topology = switch (data.number()) {
             case 0 -> Topology.POINTS;
             case 1 -> Topology.LINES;
@@ -110,10 +113,20 @@ public final class Model implements AutoCloseable {
             default -> throw new IllegalStateException("Unknown primitive topology");
         };
         int material = data.number();
-        var vertices = Geometry.words(data.buffer());
-        var indices = Geometry.words(data.buffer());
-        var info = new Primitive(topology, material, vertices.length / Geometry.WORDS, indices.length);
-        return new Mesh(info, vertices, indices);
+        var vertices = data.buffer();
+        var indices = data.buffer();
+        var info = new Primitive(topology, material, vertices.remaining() / (Geometry.WORDS * Integer.BYTES),
+                indices.remaining() / Integer.BYTES);
+        return new Buffers(info, vertices, indices);
+    }
+
+    // A deferred Minecraft draw may outlive the native instance, so it needs an owned snapshot.
+    synchronized Mesh snapshot(int primitive) {
+        if (snapshots[primitive] == null) {
+            var data = geometry.get(primitive);
+            snapshots[primitive] = new Mesh(data.primitive(), Geometry.words(data.vertices()), Geometry.words(data.indices()));
+        }
+        return snapshots[primitive];
     }
 
     public static Model load(Path file) throws IOException {
@@ -182,7 +195,9 @@ public final class Model implements AutoCloseable {
         return instantiate(defaultScene);
     }
 
-    void requireOpen() {
+    public synchronized boolean isClosed() { return handle == null; }
+
+    synchronized void requireOpen() {
         if (handle == null) {
             throw new IllegalStateException("Model has been closed");
         }

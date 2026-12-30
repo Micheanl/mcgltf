@@ -42,6 +42,10 @@ final class Bindings {
     private static native Pointer decode(ByteBuffer data, long size, Reader reader, ByteBuffer result);
     static native Pointer instantiate(Pointer model, int scene, ByteBuffer result);
     static native int sample(Pointer instance, int animation, float seconds);
+    static native int samplePose(Pointer instance, int animation, float seconds);
+    static native int deform(Pointer instance);
+    static native Pointer geometry(Pointer instance, int primitive, ByteBuffer result);
+    static native void releaseGeometry(Pointer geometry);
     static native int variant(Pointer instance, int variant);
     static native int weight(Pointer instance, int node, int target, float weight, int enabled);
     static native Pointer bake(Pointer instance, int batch, int format, ByteBuffer result);
@@ -49,6 +53,7 @@ final class Bindings {
     static native void releaseInstance(Pointer instance);
     static native void releaseModel(Pointer model);
 
+    @FunctionalInterface
     interface Reader extends Callback {
         Pointer read(Pointer path, int length, Pointer size);
     }
@@ -60,27 +65,33 @@ final class Bindings {
         return ByteBuffer.allocateDirect(bytes.remaining()).put(bytes.duplicate()).flip();
     }
 
-    static Pointer load(ByteBuffer source, Model.Resolver resolver, ByteBuffer result) throws IOException {
-        var data = direct(source);
-        var buffers = new ArrayList<ByteBuffer>();
-        class Resources implements Reader {
-            private IOException failure;
+    static final class Resources implements Reader {
+        private final Model.Resolver resolver;
+        private final ArrayList<ByteBuffer> buffers = new ArrayList<>();
+        private IOException failure;
 
-            @Override
-            public Pointer read(Pointer path, int length, Pointer size) {
-                String name = new String(path.getByteArray(0, length), StandardCharsets.UTF_8);
-                try {
-                    var bytes = direct(resolver.read(name));
-                    buffers.add(bytes);
-                    size.setLong(0, bytes.remaining());
-                    return Native.getDirectBufferPointer(bytes);
-                } catch (IOException | RuntimeException e) {
-                    failure = new IOException("Cannot load glTF resource " + name, e);
-                    return null;
-                }
+        Resources(Model.Resolver resolver) {
+            this.resolver = resolver;
+        }
+
+        @Override
+        public Pointer read(Pointer path, int length, Pointer size) {
+            String name = new String(path.getByteArray(0, length), StandardCharsets.UTF_8);
+            try {
+                var bytes = direct(resolver.read(name));
+                buffers.add(bytes);
+                size.setLong(0, bytes.remaining());
+                return Native.getDirectBufferPointer(bytes);
+            } catch (IOException | RuntimeException e) {
+                failure = new IOException("Cannot load glTF resource " + name, e);
+                return null;
             }
         }
-        var resources = new Resources();
+    }
+
+    static Pointer load(ByteBuffer source, Model.Resolver resolver, ByteBuffer result) throws IOException {
+        var data = direct(source);
+        var resources = new Resources(resolver);
         try {
             var model = decode(data, data.remaining(), resources, result);
             if (model == null) {
@@ -91,7 +102,8 @@ final class Bindings {
             }
             return model;
         } finally {
-            Reference.reachabilityFence(buffers);
+            // The native decoder can still read earlier buffers after the resolver has returned.
+            Reference.reachabilityFence(resources.buffers);
             Reference.reachabilityFence(resources);
         }
     }

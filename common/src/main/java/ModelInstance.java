@@ -12,7 +12,8 @@ public final class ModelInstance implements AutoCloseable {
                         float innerConeAngle, float outerConeAngle) {}
 
     record Batch(int node, int primitive, ByteBuffer transforms, ByteBuffer vertices,
-                 ByteBuffer materialIndex, ByteBuffer min, ByteBuffer max) {
+                 ByteBuffer materialIndex, ByteBuffer min, ByteBuffer max,
+                 ByteBuffer palette, ByteBuffer weights) {
         int material() { return materialIndex.getInt(0); }
         int count() { return transforms.remaining() / Geometry.MATRIX_SIZE; }
         boolean isDynamic() { return vertices.hasRemaining(); }
@@ -27,12 +28,15 @@ public final class ModelInstance implements AutoCloseable {
     final ByteBuffer lights;
     private final ByteBuffer cameras;
     final List<Batch> batches;
+    final long dynamicBytes;
     private int animation = -1;
     private double time;
     private boolean looping;
     private boolean playing;
     private int variant = -1;
     long revision;
+    private boolean gpu;
+    private boolean pendingDeformation;
 
     ModelInstance(Model model, int scene, Pointer handle, Directory data) {
         this.model = model;
@@ -44,13 +48,40 @@ public final class ModelInstance implements AutoCloseable {
         lights = data.buffer();
         cameras = data.buffer();
         batches = data.list(() -> new Batch(data.number(), data.number(), data.buffer(), data.buffer(),
-                data.buffer(), data.buffer(), data.buffer()));
+                data.buffer(), data.buffer(), data.buffer(), data.buffer(), data.buffer()));
+        long bytes = 0;
+        for (var batch : batches) {
+            bytes += batch.vertices().remaining();
+        }
+        dynamicBytes = bytes;
         data.finish();
     }
 
     void requireOpen() {
         if (handle == null) {
             throw new IllegalStateException("Model instance has been closed");
+        }
+    }
+
+    synchronized void withPose(Runnable action) {
+        requireOpen();
+        action.run();
+    }
+
+    Pointer gpuHandle() {
+        requireOpen();
+        gpu = true;
+        return handle;
+    }
+
+    // GPU animation updates only the pose. A CPU reader materializes the current vertices once per revision.
+    void requireVertices() {
+        requireOpen();
+        if (pendingDeformation) {
+            if (Bindings.deform(handle) != 0) {
+                throw new IllegalStateException("Failed to deform glTF vertices");
+            }
+            pendingDeformation = false;
         }
     }
 
@@ -142,12 +173,12 @@ public final class ModelInstance implements AutoCloseable {
     }
 
     public synchronized Vector3f position(int batch, int index, Vector3f destination) {
-        requireOpen();
+        requireVertices();
         var draw = batches.get(batch);
         var mesh = model.geometry.get(draw.primitive());
         Objects.checkIndex(index, mesh.primitive().vertexCount());
-        return draw.isDynamic() ? Geometry.vector(draw.vertices(), index * Geometry.WORDS * Integer.BYTES, destination)
-                : Geometry.vector(mesh.vertices(), index * Geometry.WORDS, destination);
+        var vertices = draw.isDynamic() ? draw.vertices() : mesh.vertices();
+        return Geometry.vector(vertices, index * Geometry.WORDS * Integer.BYTES, destination);
     }
 
     public synchronized void play(String name, boolean loop) {
@@ -217,9 +248,12 @@ public final class ModelInstance implements AutoCloseable {
     }
 
     private void evaluate(int clip, double seconds) {
-        if (Bindings.sample(handle, clip, (float) seconds) != 0) {
+        int result = gpu ? Bindings.samplePose(handle, clip, (float) seconds)
+                : Bindings.sample(handle, clip, (float) seconds);
+        if (result != 0) {
             throw new IllegalStateException("Failed to evaluate animation " + clip + " at " + seconds);
         }
+        pendingDeformation = gpu;
         animation = clip;
         time = seconds;
         revision++;

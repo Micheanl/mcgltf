@@ -25,7 +25,7 @@ public final class MeshBuffer implements VertexStream.Resident {
     private long lastFrame;
     private boolean closed;
 
-    private MeshBuffer(Submit submit, VertexSorting sorting, long entity) {
+    private MeshBuffer(Submit submit, ModelRenderer.Draw draw, VertexSorting sorting, long entity) {
         var type = submit.renderType();
         this.sorting = sorting;
         this.entity = entity;
@@ -33,7 +33,7 @@ public final class MeshBuffer implements VertexStream.Resident {
         buffer = new StagedVertexBuffer(() -> "glTF mesh", VertexStream.MIN_ALLOCATION);
         try {
             geometry = buffer.appendDraw(type.format(), type.primitiveTopology(), sorting);
-            submit.customGeometryRenderer().render(pose, buffer.getVertexBuilder(geometry));
+            draw.emit(pose, buffer.getVertexBuilder(geometry));
             buffer.upload();
         } catch (RuntimeException | Error e) {
             buffer.close();
@@ -42,39 +42,41 @@ public final class MeshBuffer implements VertexStream.Resident {
     }
 
     public static boolean supports(Submit submit) {
-        return submit.customGeometryRenderer() instanceof RenderContext.Submission entry
-                && entry.draw().cache() != null;
+        return submit.customGeometryRenderer() instanceof RenderContext.Submission(var draw)
+                && draw.cache() != null;
     }
 
     public static void submit(Submit submit, VertexConsumer writer, Staging staging) {
-        var draw = ((RenderContext.Submission) submit.customGeometryRenderer()).draw();
-        synchronized (draw.instance()) {
-            var cache = draw.cache();
-            if (cache.retired() || draw.instance().isClosed()
-                    || !(writer instanceof VertexStream stream) || stream.completedVertices() != 0) {
-                draw.emit(submit.pose(), writer);
+        if (submit.customGeometryRenderer() instanceof RenderContext.Submission(var draw)) {
+            draw.whileOpen(() -> stage(submit, draw, writer, staging));
+        }
+    }
+
+    private static void stage(Submit submit, ModelRenderer.Draw draw, VertexConsumer writer, Staging staging) {
+        var cache = draw.cache();
+        if (cache.retired() || !(writer instanceof VertexStream stream) || stream.completedVertices() != 0) {
+            draw.emit(submit.pose(), writer);
+            return;
+        }
+        var slot = staging.currentMesh();
+        var sorting = slot.sorting();
+        long key = stream.entityKey();
+        var mesh = (MeshBuffer) cache.resident();
+        var pose = submit.pose();
+        if (mesh != null && (mesh.entity != key || mesh.sorting != sorting
+                || !mesh.pose.pose().equals(pose.pose()) || !mesh.pose.normal().equals(pose.normal()))) {
+            if (mesh.lastFrame == TextureResources.frame() || !cache.matches(key, pose)) {
+                draw.emit(pose, writer);
                 return;
             }
-            var slot = staging.currentMesh();
-            var sorting = slot.sorting();
-            long key = stream.entityKey();
-            var mesh = (MeshBuffer) cache.resident();
-            var pose = submit.pose();
-            if (mesh != null && (mesh.entity != key || mesh.sorting != sorting
-                    || !mesh.pose.pose().equals(pose.pose()) || !mesh.pose.normal().equals(pose.normal()))) {
-                if (mesh.lastFrame == TextureResources.frame || !cache.matches(key, pose)) {
-                    draw.emit(pose, writer);
-                    return;
-                }
-                mesh = null;
-            }
-            if (mesh == null) {
-                mesh = new MeshBuffer(submit, sorting, key);
-                cache.replace(mesh);
-            }
-            mesh.lastFrame = TextureResources.frame;
-            slot.bind(mesh);
+            mesh = null;
         }
+        if (mesh == null) {
+            mesh = new MeshBuffer(submit, draw, sorting, key);
+            cache.replace(mesh);
+        }
+        mesh.lastFrame = TextureResources.frame();
+        slot.bind(mesh);
     }
 
     public StagedVertexBuffer.ExecuteInfo commands() {

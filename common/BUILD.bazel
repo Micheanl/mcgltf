@@ -1,7 +1,8 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_java//java:java_library.bzl", "java_library")
 load("//game:natives.bzl", "natives")
-load("//game:versions.bzl", "RELEASES", "sources")
+load("//game:versions.bzl", "RELEASES", "shaders", "sources")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -12,15 +13,48 @@ exports_files([
     "Cargo.lock",
 ])
 
-AETHERIUM = {
-    "26.3": ["//game:aetherium_26_3"],
-    "26.4": ["//game:aetherium_26_4"],
-    "26.4.1": ["//game:aetherium_26_4"],
+INCLUDES = glob(["src/main/resources/assets/mcgltf/shaders/include/*.glsl"])
+
+[
+    copy_file(
+        name = "include/" + path.split("/")[-1],
+        src = path,
+        out = "1.21.1/src/main/resources/assets/minecraft/shaders/include/mcgltf/" + path.split("/")[-1],
+    )
+    for path in INCLUDES
+]
+
+VERSIONS = RELEASES.keys()
+
+PIPELINES = VERSIONS.index("1.21.5")
+
+LIBRARIES = {
+    "//game:aetherium_26_3": ["26.3"],
+    "//game:aetherium_26_4": [
+        "26.4",
+        "26.4.1",
+    ],
+    "//game:mixin_extras": VERSIONS[PIPELINES:VERSIONS.index("26.2")],
 }
 
-DEVICE_BUFFERS = RELEASES.keys()[RELEASES.keys().index("1.21.5"):RELEASES.keys().index("26.2")]
+ADAPTERS = {
+    "ImagePixels": VERSIONS[:PIPELINES],
+    "LayerFactory": VERSIONS[PIPELINES:],
+    "LayerState": VERSIONS[PIPELINES:VERSIONS.index("1.21.11")],
+    "ShaderPrograms": ["1.21.1"],
+}
 
-PIXEL_ACCESS = RELEASES.keys()[:RELEASES.keys().index("1.21.5")]
+MIXINS = {
+    game: [
+        "ModelTextures",
+        "VertexStorage",
+        "EntityVertices",
+        "StaticGeometry",
+        "StagedMeshes",
+        "DrawBuffer",
+    ] + [name for name, versions in ADAPTERS.items() if game in versions]
+    for game in VERSIONS
+}
 
 [
     write_file(
@@ -31,14 +65,7 @@ PIXEL_ACCESS = RELEASES.keys()[:RELEASES.keys().index("1.21.5")]
             "minVersion": "0.8",
             "package": "github.micheanl.mcgltf.mixin",
             "compatibilityLevel": "JAVA_" + str(release.java),
-            "client": [
-                "ModelTextures",
-                "VertexStorage",
-                "EntityVertices",
-                "StaticGeometry",
-                "StagedMeshes",
-                "DrawBuffer",
-            ] + (["ImagePixels"] if game in PIXEL_ACCESS else []),
+            "client": MIXINS[game],
             "injectors": {"defaultRequire": 1},
         })],
     )
@@ -51,19 +78,23 @@ PIXEL_ACCESS = RELEASES.keys()[:RELEASES.keys().index("1.21.5")]
         srcs = sources(
             game,
             release.resources,
+            MIXINS[game],
         ),
         javacopts = ["--release " + str(release.java)],
         resources = [
-            "//:LICENSE.txt",
-            ":" + game + "/mixins",
-        ] + glob(
-            ["src/main/resources/**"],
-            allow_empty = True,
-        ),
+                        "//:LICENSE.txt",
+                        ":" + game + "/mixins",
+                        "@mc_" + game + "//:shader_metadata",
+                    ] + glob(
+                        ["src/main/resources/**"],
+                        exclude = INCLUDES,
+                    ) + shaders(game) +
+                    ([":include/" + path.split("/")[-1] for path in INCLUDES] if game == "1.21.1" else INCLUDES),
         deps = [
             "//game:" + game,
+            "//game:annotations",
             "//game:iris_26_3" if game == "26.3" else "//game:iris",
-        ] + AETHERIUM.get(game, []) + (["//game:mixin_extras"] if game in DEVICE_BUFFERS else []),
+        ] + [label for label, versions in LIBRARIES.items() if game in versions],
     )
     for game, release in RELEASES.items()
 ]

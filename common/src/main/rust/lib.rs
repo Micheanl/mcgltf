@@ -1,3 +1,5 @@
+#![deny(unsafe_op_in_unsafe_fn)]
+
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -20,6 +22,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 mod accessor;
 mod animation;
+mod deformation;
 mod document;
 mod draco;
 mod ffi;

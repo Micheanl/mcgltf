@@ -31,6 +31,7 @@ java_binary(
         neverlink = True,
     )
     for library in [
+        "annotations",
         "mixin_extras",
         "iris",
         "iris_26_3",

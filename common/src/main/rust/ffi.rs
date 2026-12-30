@@ -103,6 +103,7 @@ impl Directory {
         out
     }
 
+    // These views stay live until releaseInstance. Pose updates must keep each backing allocation in place.
     fn instance(instance: &Instance) -> Self {
         let mut out = Self::default();
         out.view(&instance.world);
@@ -119,6 +120,9 @@ impl Directory {
             out.view(std::slice::from_ref(&batch.material));
             out.view(std::slice::from_ref(&batch.min));
             out.view(std::slice::from_ref(&batch.max));
+            let node = &instance.model.nodes[batch.node];
+            out.view(node.skin.map_or(&[][..], |i| &instance.palettes[i]));
+            out.view(&instance.pose.weights[batch.node]);
         }
         out
     }
@@ -152,7 +156,7 @@ fn create<T>(output: *mut u8, build: impl FnOnce() -> Result<Handle<T>>) -> *mut
 
 #[unsafe(no_mangle)]
 extern "C" fn abi() -> i32 {
-    2
+    3
 }
 
 #[unsafe(no_mangle)]
@@ -289,6 +293,50 @@ extern "C" fn release_maps(maps: *mut Handle<crate::Maps>) {
     if !maps.is_null() {
         unsafe {
             drop(Box::from_raw(maps));
+        }
+    }
+}
+
+#[unsafe(export_name = "samplePose")]
+extern "C" fn sample_pose(instance: *mut Handle<Instance>, clip: i32, seconds: f32) -> i32 {
+    edit(instance, |v| {
+        v.sample_pose((clip != -1).then_some(clip as usize), seconds)
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn deform(instance: *mut Handle<Instance>) -> i32 {
+    edit(instance, Instance::deform)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn geometry(
+    instance: *const Handle<Instance>,
+    primitive: i32,
+    output: *mut u8,
+) -> *mut Handle<crate::deformation::Geometry> {
+    create(output, || {
+        let instance = unsafe { instance.as_ref() }.ok_or(Error::Input)?;
+        let part = instance
+            .value
+            .model
+            .primitives
+            .get(primitive as usize)
+            .ok_or(Error::Input)?;
+        let value = crate::deformation::Geometry::new(part)?;
+        let mut directory = Directory::default();
+        directory.number(value.groups);
+        directory.number(value.targets);
+        directory.view(&value.texels);
+        Ok(Handle { directory, value })
+    })
+}
+
+#[unsafe(export_name = "releaseGeometry")]
+extern "C" fn release_geometry(data: *mut Handle<crate::deformation::Geometry>) {
+    if !data.is_null() {
+        unsafe {
+            drop(Box::from_raw(data));
         }
     }
 }

@@ -26,7 +26,7 @@ public final class JarRemapper {
 
     private JarRemapper() {}
 
-    public static void main(String[] args) throws IOException {
+    static void main(String[] args) throws IOException {
         if (args.length != 6 && args.length != 7) {
             throw new IllegalArgumentException("Expected 6 or 7 arguments for JAR remapping, got " + args.length);
         }
