@@ -1,0 +1,5 @@
+<idea-plugin>
+    <extensions defaultExtensionNs="com.intellij">
+        <psi.referenceContributor language="TOML" implementation="github.micheanl.mcgltf.idea.ModReferences"/>
+    </extensions>
+</idea-plugin>

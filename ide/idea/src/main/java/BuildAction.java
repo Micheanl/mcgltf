@@ -34,11 +34,14 @@ public final class BuildAction extends DumbAwareAction {
     @Override
     public void update(@NotNull AnActionEvent event) {
         var project = event.getProject();
-        var root = project == null ? null : project.getBasePath();
-        event.getPresentation().setEnabledAndVisible(root != null
-                && Files.isRegularFile(Path.of(root, "game", "versions.bzl"))
-                && Files.isRegularFile(Path.of(root, "MODULE.bazel"))
+        event.getPresentation().setEnabledAndVisible(project != null && supports(project)
                 && TrustedProjects.isProjectTrusted(project));
+    }
+
+    static boolean supports(Project project) {
+        var root = project.getBasePath();
+        return root != null && Files.isRegularFile(Path.of(root, "MODULE.bazel"))
+                && Files.isRegularFile(Path.of(root, "game", "versions.bzl"));
     }
 
     @Override

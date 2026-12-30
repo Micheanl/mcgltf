@@ -2,10 +2,12 @@
     <id>github.micheanl.mcgltf</id>
     <name>MCglTF</name>
     <vendor>Michael Chen</vendor>
-    <version>0.0.1</version>
+    <version>0.0.2</version>
     <idea-version since-build="263.9005.84" until-build="263.*"/>
-    <description>Build, run and profile MCglTF clients with Bazel.</description>
+    <description>Build and profile MCglTF clients with Bazel and navigate NeoForge mod declarations.</description>
     <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.java</depends>
+    <depends optional="true" config-file="toml.xml">org.toml.lang</depends>
     <actions>
         <action id="MCglTF.Build" class="github.micheanl.mcgltf.idea.BuildAction" text="Build or Run MCglTF…">
             <add-to-group group-id="BuildMenu" anchor="last"/>

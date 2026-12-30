@@ -1,7 +1,7 @@
 "IntelliJ Platform SDK"
 
 _BUILD = "263.9005.84"
-_REPO = "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/platform/"
+_REPO = "https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/"
 _CENTRAL = "https://repo.maven.apache.org/maven2/org/jetbrains/"
 
 _MODULES = {
@@ -19,21 +19,24 @@ _MODULES = {
     "util-rt": "75f4adf2be3365cfc174c0b70f316be90f6d0b939de10249c1837078ce36dc30",
 }
 
+_LANGUAGES = {
+    "java/java-indexing": "b104b8fb26502f48b84d07356cace570a83324f51148332a42fa69e6898f8f34",
+    "java/java-psi": "775ab3a999b7a3e96fc7486a6a444b207cec1893dd2feaf20b886ea70509f6d2",
+    "toml/toml-core": "61ee21a7a3c57c61a844855566ad05ad734d41e96d9b3391525613560731b23e",
+}
+
 def _sdk(ctx):
+    modules = {"platform/" + name: digest for name, digest in _MODULES.items()} | _LANGUAGES
     jars = [
         ctx.download(
-            _REPO + "{0}/{1}/{0}-{1}.jar".format(module, _BUILD),
+            _REPO + "{0}/{1}/{2}-{1}.jar".format(path, _BUILD, module),
             module + ".jar",
             sha256 = digest,
             block = False,
         )
-        for module, digest in _MODULES.items()
+        for path, digest in modules.items()
+        for module in [path.split("/")[-1]]
     ]
-    ctx.download(
-        _CENTRAL + "annotations/26.0.2/annotations-26.0.2.jar",
-        "annotations.jar",
-        sha256 = "2037be378980d3ba9333e97955f3b2cde392aa124d04ca73ce2eee6657199297",
-    )
     ctx.download(
         _CENTRAL + "kotlin/kotlin-stdlib/2.4.21-RC/kotlin-stdlib-2.4.21-RC.jar",
         "kotlin-stdlib.jar",

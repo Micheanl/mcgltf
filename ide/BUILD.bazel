@@ -12,25 +12,27 @@ ACTIONS = {
     "Record with Java Flight Recorder": "run {target}/client -- --jfr",
 }
 
-TARGETS = [("All releases", "Package jars", "build //:release")] + [
-    (
-        game + " · " + loader,
-        action,
-        command.format(target = "//" + package + ":" + game),
-    )
+TARGETS = {"All releases": {"Package jars": "build //:release"}} | {
+    "{} · {}".format(game, loader): {
+        action: command.format(target = "//" + package + ":" + game)
+        for action, command in (ACTIONS if package else {"Build jars": "build {target}"}).items()
+    }
     for game in reversed(RELEASES.keys())
     for loader, package in [
         ("Fabric", "fabric"),
         ("NeoForge", "neoforge"),
         ("Both loaders", ""),
     ]
-    for action, command in (ACTIONS if package else {"Build jars": "build {target}"}).items()
-]
+}
 
 write_file(
     name = "targets",
     out = "src/main/resources/mcgltf.tsv",
-    content = ["\t".join(row) for row in TARGETS],
+    content = [
+        "{}\t{}\t{}".format(title, action, command)
+        for title, actions in TARGETS.items()
+        for action, command in actions.items()
+    ],
     visibility = ["//ide:__subpackages__"],
 )
 
@@ -51,12 +53,13 @@ write_file(
         '"process:bazel" = "Start the selected MCglTF build or client from the Run menu."',
     ] + [
         line
-        for title, action, command in TARGETS
+        for title, actions in TARGETS.items()
+        for action, command in actions.items()
         for line in [
             "",
             "[[contributes.runDetectors]]",
             "id = " + json.encode(command.replace("//", "").replace(":", "-").replace("/", "-").replace(" ", "-")),
-            "name = " + json.encode(title + " · " + action),
+            "name = " + json.encode("{} · {}".format(title, action)),
             'files = ["game/versions.bzl"]',
             'command = "bazel"',
             "args = " + json.encode(command.split(" ")),
