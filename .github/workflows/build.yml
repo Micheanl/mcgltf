@@ -1,0 +1,76 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-latest
+            library: libmcgltf.so
+          - platform: linux-aarch64
+            runner: ubuntu-24.04-arm
+            library: libmcgltf.so
+          - platform: macos-x86_64
+            runner: macos-26-intel
+            library: libmcgltf.dylib
+          - platform: macos-aarch64
+            runner: macos-26
+            library: libmcgltf.dylib
+          - platform: windows-x86_64
+            runner: windows-2025
+            library: libmcgltf.dll
+          - platform: windows-aarch64
+            runner: windows-11-arm
+            library: libmcgltf.dll
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab
+      - name: Compile the native library
+        run: bazel build --lockfile_mode=error --experimental_convenience_symlinks=normal //common/src/main/rust:mcgltf
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ matrix.platform }}
+          path: bazel-bin/common/src/main/rust/${{ matrix.library }}
+          if-no-files-found: error
+          retention-days: 2
+
+  package:
+    needs: native
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: ${{ runner.temp }}/native
+      - name: Package Fabric and NeoForge
+        env:
+          MCGLTF_NATIVES: ${{ runner.temp }}/native
+        run: |
+          bazel build --lockfile_mode=error --repo_env=MCGLTF_NATIVES --experimental_convenience_symlinks=normal //:release
+          mkdir dist
+          unzip -q bazel-bin/mcgltf-*.zip -d dist
+          cd dist
+          sha256sum -- *.jar > SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: MCglTF
+          path: dist/
+          compression-level: 0
+          if-no-files-found: error
