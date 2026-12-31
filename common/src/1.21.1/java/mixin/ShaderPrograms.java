@@ -1,7 +1,10 @@
 package github.micheanl.mcgltf.mixin;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import github.micheanl.mcgltf.MaterialProgram;
 import github.micheanl.mcgltf.PosePipeline;
+import github.micheanl.mcgltf.WorldMaterials;
+import github.micheanl.mcgltf.compat.MaterialMipmaps;
 import java.io.IOException;
 import java.util.Map;
 import net.minecraft.client.renderer.GameRenderer;
@@ -18,11 +21,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class ShaderPrograms {
     @Shadow @Final private Map<String, ShaderInstance> shaders;
 
+    @Inject(method = "shutdownShaders", at = @At("HEAD"))
+    private void releaseFilters(CallbackInfo info) {
+        MaterialMipmaps.release();
+        WorldMaterials.release();
+    }
+
     @Inject(method = "reloadShaders", at = @At("RETURN"))
     private void loadDeformation(ResourceProvider resources, CallbackInfo info) throws IOException {
         // The game owns the program and closes it on reload or shutdown.
-        if (!shaders.containsKey(PosePipeline.NAME)) {
-            shaders.put(PosePipeline.NAME, new ShaderInstance(resources, PosePipeline.NAME, DefaultVertexFormat.NEW_ENTITY));
+        for (var program : MaterialProgram.values()) {
+            String name = PosePipeline.name(program);
+            if (!shaders.containsKey(name)) {
+                shaders.put(name, new ShaderInstance(resources, name, DefaultVertexFormat.NEW_ENTITY));
+            }
         }
     }
 }

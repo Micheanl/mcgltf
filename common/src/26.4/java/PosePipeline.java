@@ -1,48 +1,31 @@
 package github.micheanl.mcgltf;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.ShaderType;
-import com.mojang.renderpearl.api.pipeline.UniformType;
 import github.micheanl.mcgltf.resources.Identifiers;
-import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import net.minecraft.client.renderer.ShaderDefines;
-import net.minecraft.resources.Identifier;
 
 final class PosePipeline extends RenderPipeline {
-    private static final Map<RenderPipeline, PosePipeline> PIPELINES = new ConcurrentHashMap<>();
+    private record Key(RenderPipeline parent, MaterialProgram program) {}
+    private static final Map<Key, PosePipeline> PIPELINES = new ConcurrentHashMap<>();
 
-    static RenderPipeline from(RenderPipeline parent) {
-        return PIPELINES.computeIfAbsent(parent, PosePipeline::new);
+    static int textureLimit() {
+        return RenderSystem.getDevice().getDeviceInfo().limits().maxTextureSizeForFormat(ShaderLayout.FORMAT);
     }
 
-    private static final BindGroupLayout ENTRIES = BindGroupLayout.builder()
-            .withUniform("Sampler3", UniformType.COMBINED_IMAGE_SAMPLER)
-            .withUniform("Sampler4", UniformType.COMBINED_IMAGE_SAMPLER).build();
+    static RenderPipeline from(RenderPipeline parent, MaterialProgram program) {
+        return PIPELINES.computeIfAbsent(new Key(parent, program), key -> new PosePipeline(key.parent(), key.program()));
+    }
 
-    private PosePipeline(RenderPipeline parent) {
-        super(Identifiers.create("pose/" + parent.getLocation().getPath()), shaders(parent),
-                parent.getShaderDefines().withOverrides(ShaderDefines.builder().define("FLOAT_TEXELS").build()),
-                bindings(parent), parent.getColorTargetStates().toArray(ColorTargetState[]::new),
+    private PosePipeline(RenderPipeline parent, MaterialProgram program) {
+        super(Identifiers.create(program.path() + "/" + parent.getLocation().getPath()), ShaderLayout.shaders(parent.getShaders(), program),
+                parent.getShaderDefines().withOverrides(ShaderLayout.DEFINES),
+                ShaderLayout.bindings(parent.getBindGroupLayouts(), program), parent.getColorTargetStates().toArray(ColorTargetState[]::new),
                 parent.getDepthStencilState(), parent.getPolygonMode(), parent.isCull(),
                 parent.getVertexFormatBindings().toArray(VertexFormat[]::new), parent.getPrimitiveTopology(),
                 parent.pushConstantSize());
-    }
-
-    private static Map<ShaderType, Identifier> shaders(RenderPipeline parent) {
-        var shaders = new EnumMap<>(parent.getShaders());
-        shaders.put(ShaderType.VERTEX, Identifiers.create("core/deform"));
-        return shaders;
-    }
-
-    private static ArrayList<BindGroupLayout> bindings(RenderPipeline parent) {
-        var layouts = new ArrayList<>(parent.getBindGroupLayouts());
-        layouts.add(ENTRIES);
-        return layouts;
     }
 }

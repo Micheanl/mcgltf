@@ -27,7 +27,7 @@ final class Directory {
         source = view(result.getLong(0), Math.toIntExact(result.getLong(8)));
     }
 
-    private static ByteBuffer view(long address, int length) {
+    static ByteBuffer view(long address, int length) {
         if (length == 0) {
             return ByteBuffer.allocate(0);
         }

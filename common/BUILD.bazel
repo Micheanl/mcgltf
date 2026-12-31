@@ -1,12 +1,36 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@bazel_skylib//rules:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_java//java:java_library.bzl", "java_library")
+load("//game:libraries.bzl", "BBS", "CLIENT_APIS", "integrations")
 load("//game:natives.bzl", "natives")
 load("//game:versions.bzl", "RELEASES", "shaders", "sources")
 
 package(default_visibility = ["//:__subpackages__"])
 
 natives(name = "natives")
+
+LUT = "src/main/resources/assets/mcgltf/textures/lighting/ggx.png"
+
+run_binary(
+    name = "reflectance",
+    outs = [LUT],
+    args = ["$(execpath :" + LUT + ")"],
+    tool = "//game:brdf",
+)
+
+filegroup(
+    name = "avatars",
+    srcs = CLIENT_APIS["yes_steve_model"].srcs,
+)
+
+expand_template(
+    name = "geckolib",
+    out = "src/26.1/java/compat/GeckoLib.java",
+    substitutions = {"import software.bernie.geckolib.": "import com.geckolib."},
+    template = "src/1.21.11/java/compat/GeckoLib.java",
+)
 
 exports_files([
     "Cargo.toml",
@@ -24,20 +48,58 @@ INCLUDES = glob(["src/main/resources/assets/mcgltf/shaders/include/*.glsl"])
     for path in INCLUDES
 ]
 
+STRINGS = glob(["src/main/resources/assets/mcgltf/assets/strings/*.json"])
+
+RESOURCES = glob(
+    ["src/main/resources/**"],
+    exclude = INCLUDES + STRINGS,
+)
+
 VERSIONS = RELEASES.keys()
 
 PIPELINES = VERSIONS.index("1.21.5")
 
 LIBRARIES = {
+    "//game:iris_1_21_1": ["1.21.1"],
+    "//game:iris_26_2": VERSIONS[1:VERSIONS.index("26.3")],
+    "//game:iris_26_3": ["26.3"],
+    "//game:iris": VERSIONS[VERSIONS.index("26.4"):],
     "//game:aetherium_26_3": ["26.3"],
     "//game:aetherium_26_4": [
         "26.4",
         "26.4.1",
     ],
-    "//game:mixin_extras": VERSIONS[PIPELINES:VERSIONS.index("26.2")],
+    "//game:mixin_extras": ["1.21.1"] + VERSIONS[PIPELINES:VERSIONS.index("26.2")] + VERSIONS[VERSIONS.index("26.3"):],
 }
 
+COMPAT = {game: integrations(game) for game in VERSIONS}
+
+OPENGL = VERSIONS.index("26.3")
+
 ADAPTERS = {
+    "MeshIndices": VERSIONS[:PIPELINES],
+    "TextureLifetime": VERSIONS[:OPENGL],
+    "IrisTargets": ["1.21.1"] + VERSIONS[PIPELINES:OPENGL],
+    "IrisSamplersHook": VERSIONS[:OPENGL],
+    "AetheriumScene": VERSIONS[VERSIONS.index("26.3"):],
+    "AetheriumProgramSet": VERSIONS[VERSIONS.index("26.3"):],
+    "VulkanMeshFeature": VERSIONS[VERSIONS.index("26.3"):],
+    "FrontendPassAccess": VERSIONS[VERSIONS.index("26.4"):],
+    "VulkanPassAccess": VERSIONS[VERSIONS.index("26.4"):],
+    "VulkanMeshPipeline": VERSIONS[VERSIONS.index("26.4"):],
+    "ShadowEntities": VERSIONS[VERSIONS.index("26.3"):],
+    "ShadowPreparation": VERSIONS[VERSIONS.index("26.3"):],
+    "LevelSky": ["1.21.11"],
+    "HandComposition": VERSIONS[VERSIONS.index("26.3"):],
+    "WorldComposition": VERSIONS[:VERSIONS.index("1.21.6")],
+    "InstanceCount": VERSIONS[VERSIONS.index("1.21.6"):],
+    "PreparedInstances": VERSIONS[VERSIONS.index("26.2"):],
+    "ViewFrustum": VERSIONS[:VERSIONS.index("26.1")],
+    "CameraLens": BBS.keys(),
+    "FormPalette": BBS.keys(),
+    "Automobiles": ["1.21.1"],
+    "Seats": ["1.21.1"],
+    "PlayerHands": ["1.21.1"],
     "ImagePixels": VERSIONS[:PIPELINES],
     "LayerFactory": VERSIONS[PIPELINES:],
     "LayerState": VERSIONS[PIPELINES:VERSIONS.index("1.21.11")],
@@ -47,11 +109,17 @@ ADAPTERS = {
 MIXINS = {
     game: [
         "ModelTextures",
+        "ModelPacks",
+        "LightChanges",
+        "BlockChanges",
         "VertexStorage",
         "EntityVertices",
         "StaticGeometry",
         "StagedMeshes",
         "DrawBuffer",
+        "WorldPass",
+        "IrisScene",
+        "IrisProgramSet",
     ] + [name for name, versions in ADAPTERS.items() if game in versions]
     for game in VERSIONS
 }
@@ -79,22 +147,51 @@ MIXINS = {
             game,
             release.resources,
             MIXINS[game],
-        ),
+        ) + COMPAT[game].srcs + ([
+            "src/1.21.1/java/compat/MaterialMipmaps.java",
+            "src/1.21.1/java/compat/MipmapFilter.java",
+            "src/1.21.1/java/compat/WorldEnvironment.java",
+            "src/1.21.1/java/compat/IrisInstances.java",
+        ] if game in VERSIONS[:PIPELINES] else [
+            "src/1.21.5/java/compat/MaterialMipmaps.java",
+            "src/1.21.1/java/compat/MipmapFilter.java",
+            "src/1.21.1/java/compat/WorldEnvironment.java",
+            "src/1.21.1/java/compat/IrisInstances.java",
+        ] if game in VERSIONS[:OPENGL] else [
+            "src/26.3/java/compat/MaterialMipmaps.java",
+            "src/26.3/java/compat/WorldEnvironment.java",
+            "src/26.3/java/compat/IrisInstances.java",
+        ] + ([
+            "src/26.4/java/compat/MeshShaderCompiler.java",
+            "src/26.4/java/compat/MeshDispatch.java",
+        ] if game in VERSIONS[VERSIONS.index("26.4"):] else [])),
         javacopts = ["--release " + str(release.java)],
         resources = [
-                        "//:LICENSE.txt",
-                        ":" + game + "/mixins",
-                        "@mc_" + game + "//:shader_metadata",
-                    ] + glob(
-                        ["src/main/resources/**"],
-                        exclude = INCLUDES,
-                    ) + shaders(game) +
-                    ([":include/" + path.split("/")[-1] for path in INCLUDES] if game == "1.21.1" else INCLUDES),
+            ":reflectance",
+            "//:LICENSE.txt",
+            ":" + game + "/mixins",
+            "@mc_" + game + "//:shader_metadata",
+        ] + RESOURCES + [path for path in STRINGS if game in BBS] + shaders(game) + (
+            [
+                "src/1.21.1/resources/assets/mcgltf/shaders/compute/mipmap.comp",
+                "src/1.21.1/resources/assets/mcgltf/shaders/compute/sky_env.comp",
+                "src/1.21.1/resources/assets/mcgltf/shaders/compute/prefilter_env.comp",
+            ] if game in VERSIONS[:OPENGL] else []
+        ) + (
+            [
+                "src/1.21.1/resources/assets/mcgltf/shaders/mesh/pbr.mesh",
+                "src/1.21.1/resources/assets/mcgltf/shaders/mesh/pbr.vert",
+                "src/1.21.1/resources/assets/mcgltf/shaders/mesh/pbr.frag",
+            ] if game in VERSIONS[:PIPELINES] else []
+        ) + [
+            ":include/" + path.split("/")[-1] if game == "1.21.1" else path
+            for path in INCLUDES
+        ],
         deps = [
             "//game:" + game,
             "//game:annotations",
-            "//game:iris_26_3" if game == "26.3" else "//game:iris",
-        ] + [label for label, versions in LIBRARIES.items() if game in versions],
+            "//game:lambdynamiclights",
+        ] + COMPAT[game].deps + [label for label, versions in LIBRARIES.items() if game in versions],
     )
     for game, release in RELEASES.items()
 ]

@@ -1,18 +1,18 @@
 package github.micheanl.mcgltf;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import github.micheanl.mcgltf.resources.Identifiers;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
+import net.minecraft.client.renderer.MappableRingBuffer;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.texture.TextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 @NullMarked
 final class FloatTexture implements TextureProvider<FloatTexture.Pixels, TextureResources> {
@@ -34,10 +34,24 @@ final class FloatTexture implements TextureProvider<FloatTexture.Pixels, Texture
         manager.registerProvider(id, this);
     }
 
-    void update() {
+    void transfer(MappableRingBuffer ring, int offset, ByteBuffer data) {
+        pixels.bytes().put(0, data, 0, data.capacity());
+        var destination = getTexture();
+        if (destination == null) return;
+        ShaderLayout.copy(ring.currentBuffer().slice(offset, data.capacity()), destination);
+    }
+
+    @Nullable GpuTexture getTexture() {
         var handle = manager.getTexture(id);
-        if (handle instanceof TextureResources resources) {
-            upload(resources.texture(), pixels);
+        return handle instanceof TextureResources resources ? resources.texture() : null;
+    }
+
+    ByteBuffer writable() { return pixels.bytes(); }
+
+    void update() {
+        var target = getTexture();
+        if (target != null) {
+            ShaderLayout.upload(target, pixels.bytes());
         }
     }
 
@@ -51,19 +65,13 @@ final class FloatTexture implements TextureProvider<FloatTexture.Pixels, Texture
         return pixels;
     }
 
-    private static void upload(GpuTexture texture, Pixels pixels) {
-        RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, pixels.bytes().duplicate(),
-                0, 0, 0, 0, pixels.width(), pixels.height());
-    }
-
     @Override
     public TextureResources createTexture(Pixels pixels, Identifier id) {
         var device = RenderSystem.getDevice();
-        var texture = device.createTexture(id::toString, GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
-                GpuFormat.RGBA32_FLOAT, pixels.width(), pixels.height(), 1, 1);
+        var texture = device.createTexture(id::toString, ShaderLayout.USAGE, ShaderLayout.FORMAT, pixels.width(), pixels.height(), 1, 1);
         try {
-            upload(texture, pixels);
-            var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
+            ShaderLayout.upload(texture, pixels.bytes());
+            var sampler = RenderSystem.getSamplerCache().getClampToEdge(ShaderLayout.FILTER);
             return new TextureResources(texture, device.createTextureView(texture), sampler);
         } catch (RuntimeException | Error e) {
             texture.close();

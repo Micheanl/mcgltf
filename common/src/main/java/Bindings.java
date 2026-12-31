@@ -39,16 +39,29 @@ final class Bindings {
     private Bindings() {}
 
     private static native int abi();
+    static native int analyzeVoice(short[] samples, int length, int rate, float[] output);
+    static native long snapshotBytes(Pointer instance);
+    static native Pointer captureFrame(Pointer instance);
+    static native int restoreFrame(Pointer instance, Pointer frame);
+    static native Pointer retainModel(Pointer frame, ByteBuffer result);
+    static native void releaseFrame(Pointer frame);
     private static native Pointer decode(ByteBuffer data, long size, Reader reader, ByteBuffer result);
-    static native Pointer instantiate(Pointer model, int scene, ByteBuffer result);
-    static native int sample(Pointer instance, int animation, float seconds);
-    static native int samplePose(Pointer instance, int animation, float seconds);
-    static native int deform(Pointer instance);
-    static native Pointer geometry(Pointer instance, int primitive, ByteBuffer result);
-    static native void releaseGeometry(Pointer geometry);
+    static native Pointer instantiateMany(Pointer model, int scene, int count, ByteBuffer result);
+    static native int setPlacements(Pointer instance, int first, ByteBuffer data, int bytes);
+    static native int compose(Pointer instance, int animation, float seconds, ByteBuffer data, int bytes);
+    static native long deform(Pointer instance, int batch);
+    static native int measure(Pointer instance);
+    static native int writeGeometry(Pointer instance, int primitive, int tangents, ByteBuffer target, int capacity);
+    static native int writeEntity(Pointer instance, int batch, int colors, long ids, int light, int overlay,
+                                  ByteBuffer layout, int layoutBytes, ByteBuffer vertices, int capacity);
+    static native int writePicking(Pointer instance, int batch, ByteBuffer target, int capacity);
     static native int variant(Pointer instance, int variant);
     static native int weight(Pointer instance, int node, int target, float weight, int enabled);
-    static native Pointer bake(Pointer instance, int batch, int format, ByteBuffer result);
+    static native Pointer materialAtlas(Pointer instance, int material, int limit, ByteBuffer result);
+    static native void releaseAtlas(Pointer atlas);
+    static native Pointer buildMeshlets(Pointer instance, int colors, ByteBuffer result);
+    static native void releaseMeshlets(Pointer meshlets);
+    static native Pointer bakeMaterial(Pointer instance, int batch, int format, int channels, ByteBuffer result);
     static native void releaseMaps(Pointer maps);
     static native void releaseInstance(Pointer instance);
     static native void releaseModel(Pointer model);

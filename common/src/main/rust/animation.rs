@@ -12,7 +12,7 @@ pub struct Animation {
     tracks: Vec<Track>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Target {
     Translation(usize),
     Rotation(usize),
@@ -123,13 +123,99 @@ impl Target {
                 bytemuck::cast_slice_mut(std::slice::from_mut(&mut pose.local[id].rotation))
             }
             Self::Visibility(id) => std::slice::from_mut(&mut pose.visibility[id]),
-            Self::Weights(id) => &mut pose.weights[id],
+            Self::Weights(id) => &mut pose.channels.weights[id],
             Self::Material(id, at, width) => &mut bytemuck::cast_slice_mut::<_, f32>(
-                std::slice::from_mut(&mut pose.surfaces[id]),
+                std::slice::from_mut(&mut pose.channels.surfaces[id]),
             )[at..at + width],
-            Self::Light(id, at, width) => &mut pose.lights[id][at..at + width],
-            Self::Camera(id, at) => &mut pose.cameras[id][at..at + 1],
+            Self::Light(id, at, width) => &mut pose.channels.lights[id][at..at + width],
+            Self::Camera(id, at) => &mut pose.channels.cameras[id][at..at + 1],
         }
+    }
+
+    fn rest(self, model: &Model) -> &[f32] {
+        match self {
+            Self::Translation(id) => model.nodes[id].transform.translation.as_ref(),
+            Self::Scale(id) => model.nodes[id].transform.scale.as_ref(),
+            Self::Rotation(id) => model.nodes[id].transform.rotation.as_ref(),
+            Self::Weights(id) => &model.nodes[id].weights,
+            Self::Visibility(id) => {
+                if model.nodes[id].visible {
+                    &[1.]
+                } else {
+                    &[0.]
+                }
+            }
+            Self::Material(id, at, width) => {
+                &bytemuck::cast_slice::<_, f32>(std::slice::from_ref(&model.materials[id].surface))
+                    [at..at + width]
+            }
+            Self::Light(id, at, width) => &model.lights[id].parameters[at..at + width],
+            Self::Camera(id, at) => &model.cameras[id].parameters[at..at + 1],
+        }
+    }
+
+    fn included(self, mask: &[u32]) -> bool {
+        if mask.is_empty() {
+            return true;
+        }
+        match self {
+            Self::Translation(id)
+            | Self::Rotation(id)
+            | Self::Scale(id)
+            | Self::Weights(id)
+            | Self::Visibility(id) => mask
+                .get(id / 32)
+                .is_some_and(|bits| bits & (1 << (id % 32)) != 0),
+            Self::Light(..) | Self::Camera(..) | Self::Material(..) => false,
+        }
+    }
+
+    fn mix(
+        self,
+        dst: &mut [f32],
+        src: &[f32],
+        weight: f32,
+        reference: Option<&[f32]>,
+    ) -> Result<()> {
+        if weight == 0. {
+            return Ok(());
+        }
+        if weight == 1. && reference.is_none() {
+            dst.copy_from_slice(src);
+        } else if matches!(self, Self::Rotation(_)) {
+            let current = Quat::from_slice(dst);
+            let sample = Quat::from_slice(src);
+            let next = match reference {
+                None => current.slerp(sample, weight),
+                Some(rest) => {
+                    let delta = Quat::from_slice(rest).conjugate() * sample;
+                    current * Quat::IDENTITY.slerp(delta.normalize(), weight)
+                }
+            };
+            dst.copy_from_slice(&rotation(next.to_array())?.to_array());
+        } else if matches!(self, Self::Visibility(_)) {
+            if weight >= 0.5 && reference != Some(src) {
+                dst.copy_from_slice(src);
+            }
+        } else {
+            for (i, (value, &sample)) in dst.iter_mut().zip(src).enumerate() {
+                let base = reference.map_or(*value, |v| v[i]);
+                if base == sample {
+                    continue;
+                }
+                if !base.is_finite() || !sample.is_finite() {
+                    if weight >= 0.5 {
+                        *value = sample;
+                    }
+                    continue;
+                }
+                *value += (sample - base) * weight;
+                if !value.is_finite() {
+                    return Err(Error::Input);
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -205,8 +291,7 @@ impl Track {
         &self.values[base * self.width..(base + 1) * self.width]
     }
 
-    fn sample(&self, time: f32, pose: &mut Pose) -> Result<()> {
-        let dst = self.target.values(pose);
+    fn sample(&self, time: f32, dst: &mut [f32]) -> Result<()> {
         let right = self.times.partition_point(|&t| t <= time);
         let left = right.saturating_sub(1);
         if right == 0 || right == self.times.len() || self.method == Interpolation::Step {
@@ -276,6 +361,7 @@ impl Animation {
             .text("name")
             .map(str::to_owned)
             .unwrap_or_else(|| format!("Animation {index}"));
+        tracks.sort_unstable_by_key(|track| track.target);
         Ok(Self {
             name,
             duration,
@@ -285,7 +371,67 @@ impl Animation {
 
     pub(crate) fn sample(&self, time: f32, pose: &mut Pose) -> Result<()> {
         for track in &self.tracks {
-            track.sample(time, pose)?;
+            track.sample(time, track.target.values(pose))?;
+        }
+        Ok(())
+    }
+}
+
+pub(crate) struct Layer<'a> {
+    pub clip: &'a Animation,
+    pub time: f32,
+    pub weight: f32,
+    pub additive: bool,
+    pub mask: &'a [u32],
+    pub transition: Option<(&'a Animation, f32, f32)>,
+}
+
+impl Layer<'_> {
+    pub fn apply(&self, model: &Model, pose: &mut Pose, scratch: &mut Vec<f32>) -> Result<()> {
+        if self.weight == 0. {
+            return Ok(());
+        }
+        let mut source = self.clip.tracks.iter().peekable();
+        let mut destination = self
+            .transition
+            .map_or(&[][..], |(clip, _, _)| &clip.tracks)
+            .iter()
+            .peekable();
+        while let Some(target) = source
+            .peek()
+            .map(|track| track.target)
+            .into_iter()
+            .chain(destination.peek().map(|track| track.target))
+            .min()
+        {
+            let from = source.next_if(|track| track.target == target);
+            let to = destination.next_if(|track| track.target == target);
+            if !target.included(self.mask) {
+                continue;
+            }
+            let dst = target.values(pose);
+            if self.transition.is_none() && self.weight == 1. && !self.additive {
+                from.ok_or(Error::Input)?.sample(self.time, dst)?;
+                continue;
+            }
+            let width = dst.len();
+            if scratch.len() < 2 * width {
+                scratch.resize(2 * width, 0.);
+            }
+            let (left, right) = scratch[..2 * width].split_at_mut(width);
+            let rest = self.additive.then(|| target.rest(model));
+            match from {
+                Some(track) => track.sample(self.time, left)?,
+                None => left.copy_from_slice(rest.unwrap_or(dst)),
+            }
+            if let Some((_, time, progress)) = self.transition {
+                match to {
+                    Some(track) => track.sample(time, right)?,
+                    None => right.copy_from_slice(rest.unwrap_or(dst)),
+                }
+                target.mix(left, right, progress, None)?;
+            }
+            target.mix(dst, left, self.weight, rest)?;
         }
         Ok(())
     }

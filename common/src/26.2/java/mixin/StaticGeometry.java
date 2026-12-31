@@ -1,5 +1,6 @@
 package github.micheanl.mcgltf.mixin;
 
+import github.micheanl.mcgltf.Integrations;
 import github.micheanl.mcgltf.MeshBuffer;
 import java.util.List;
 import net.minecraft.client.renderer.feature.CustomFeatureRenderer;
@@ -16,6 +17,7 @@ abstract class StaticGeometry extends RenderTypeFeatureRenderer<CustomFeatureRen
     private void submitMesh(FeatureFrameContext context, List<CustomFeatureRenderer.Submit> submits, CallbackInfo info) {
         if (submits.size() == 1 && MeshBuffer.supports(submits.getFirst())) {
             var submit = submits.getFirst();
+            if (Integrations.batching() && submit.renderType().sortOnUpload()) return;
             var target = getVertexBuilder(submit.renderType());
             MeshBuffer.submit(submit, target, (MeshBuffer.Staging) context.stagedVertexBuffer());
             info.cancel();

@@ -13,6 +13,7 @@ pub struct Maps {
     pub color: Vec<u8>,
     pub normal: Vec<u8>,
     pub specular: Vec<u8>,
+    pub channels: Vec<(usize, Vec<u8>)>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -86,11 +87,11 @@ impl Layer<'_> {
         ) / 255.
     }
 
-    fn sample(&self, texel: Vec2, uv: [Vec2; 2], offset: usize) -> Vec4 {
+    fn sample(&self, texel: Vec2, uv: Coordinates<'_>, offset: usize) -> Vec4 {
         if self.direct {
             return self.read(offset);
         }
-        self.texel(self.transform.map_or(texel, |t| t.apply(uv[t.uv])))
+        self.texel(self.transform.map_or(texel, |t| t.apply(uv.get(t.uv))))
     }
 
     fn texel(&self, coordinates: Vec2) -> Vec4 {
@@ -110,23 +111,56 @@ impl Layer<'_> {
     }
 }
 
-fn reproject(part: &Primitive, base: Transform, size: Vec2) -> Result<Vec<Vec2>> {
+#[derive(Clone, Copy)]
+struct Projection {
+    first: u32,
+    weights: Vec2,
+}
+
+#[derive(Clone, Copy)]
+struct Coordinates<'a> {
+    part: &'a Primitive,
+    base: usize,
+    point: Vec2,
+    projection: Option<Projection>,
+}
+
+impl Coordinates<'_> {
+    fn get(self, set: usize) -> Vec2 {
+        let Some(hit) = self
+            .projection
+            .filter(|p| p.first != u32::MAX && set != self.base)
+        else {
+            return self.point;
+        };
+        let start = hit.first as usize;
+        let point = |i| self.part.coordinate(set, self.part.indices[start + i]);
+        let a = point(0);
+        a + (point(1) - a) * hit.weights.x + (point(2) - a) * hit.weights.y
+    }
+}
+
+fn reproject(part: &Primitive, base: Transform, size: Vec2) -> Result<Vec<Projection>> {
     let width = size.x as usize;
     let height = size.y as usize;
-    let mut result = vec![Vec2::NAN; width * height];
+    let mut result = vec![
+        Projection {
+            first: u32::MAX,
+            weights: Vec2::ZERO
+        };
+        width * height
+    ];
     if part.topology != Topology::Triangles {
         return Ok(result);
     }
     let mut remaining = (width * height * 32).max(1 << 20);
-    for tri in part.indices.as_chunks::<3>().0 {
-        let vertices = tri.map(|i| &part.vertices[i as usize]);
-        let [a, b, c] = vertices.map(|v| base.apply([v.uv, v.uv1][base.uv]) * size);
+    for (face, tri) in part.indices.as_chunks::<3>().0.iter().enumerate() {
+        let [a, b, c] = tri.map(|i| base.apply(part.coordinate(base.uv, i)) * size);
         let edges = Mat2::from_cols(b - a, c - a);
         if edges.determinant().abs() < 1e-10 {
             continue;
         }
         let to_weights = edges.inverse();
-        let [u, v, w] = vertices.map(|v| [v.uv1, v.uv][base.uv]);
         let low = a.min(b).min(c).floor().clamp(Vec2::ZERO, size).as_uvec2();
         let high = a.max(b).max(c).ceil().clamp(Vec2::ZERO, size).as_uvec2();
         let area = (high.x - low.x) as usize * (high.y - low.y) as usize;
@@ -135,8 +169,10 @@ fn reproject(part: &Primitive, base: Transform, size: Vec2) -> Result<Vec<Vec2>>
             for x in low.x..high.x {
                 let weights = to_weights * (Vec2::new(x as f32 + 0.5, y as f32 + 0.5) - a);
                 if weights.min_element() >= -1e-5 && weights.x + weights.y <= 1.00001 {
-                    result[y as usize * width + x as usize] =
-                        u + (v - u) * weights.x + (w - u) * weights.y;
+                    result[y as usize * width + x as usize] = Projection {
+                        first: (face * 3) as u32,
+                        weights,
+                    };
                 }
             }
         }
@@ -162,6 +198,30 @@ fn linear(x: f32) -> f32 {
     } else {
         ((x + 0.055) / 1.055).powf(2.4)
     }
+}
+
+fn encoded(x: f32) -> f32 {
+    if x <= 0.0031308 {
+        x * 12.92
+    } else {
+        1.055 * x.powf(1. / 2.4) - 0.055
+    }
+}
+
+fn film_reflectance(base: f32, film: f32, thickness: f32) -> f32 {
+    if thickness <= 0. || film < 1. {
+        return base;
+    }
+    let root = base.clamp(0., 1. - f32::EPSILON).sqrt();
+    let substrate = (1. + root) / (1. - root);
+    let first = (1. - film) / (1. + film);
+    let second = (film - substrate) / (film + substrate);
+    let interference = |wavelength: f32| {
+        let phase = 2. * std::f32::consts::TAU * film * thickness / wavelength;
+        let cross = 2. * first * second * phase.cos();
+        (first * first + second * second + cross) / (1. + (first * second).powi(2) + cross)
+    };
+    0.2126 * interference(650.) + 0.7152 * interference(550.) + 0.0722 * interference(450.)
 }
 
 fn encode(width: u32, height: u32, pixels: &[u8]) -> Result<Vec<u8>> {
@@ -213,10 +273,17 @@ impl<'a> Baker<'a> {
             1. => u8::from(alpha * f[3] >= f[12]) as f32,
             _ => alpha,
         };
-        coverage * (1. - 0.9 * transmission)
+        let reflectance = ((f[19] - 1.) / (f[19] + 1.)).powi(2) * f[27];
+        coverage * (1. - transmission * (1. - reflectance.clamp(0., 1.)))
     }
 
-    fn channels(&self, texel: Vec2, uv: [Vec2; 2], format: Format, offset: usize) -> [[u8; 4]; 3] {
+    fn channels(
+        &self,
+        texel: Vec2,
+        uv: Coordinates<'_>,
+        format: Format,
+        offset: usize,
+    ) -> [[u8; 4]; 3] {
         let read = |i: usize| {
             self.layers[i]
                 .as_ref()
@@ -247,6 +314,25 @@ impl<'a> Baker<'a> {
             metallic = ((f0 - 0.04) / 0.96).clamp(0., 1.);
             roughness = 1. - f[51] * sg.w;
         }
+        if f[40] > 0. {
+            let strength = (f[40] * read(16).z).clamp(0., 1.);
+            let minor = roughness * roughness;
+            let major = minor + (1. - minor) * strength * strength;
+            roughness = (minor * major).sqrt().sqrt();
+        }
+        if f[36] > 0. {
+            let amount = (f[36] * read(14).x).clamp(0., 1.);
+            let thickness = f[38] + (f[39] - f[38]) * read(15).y;
+            f0 += amount * (film_reflectance(f0, f[37], thickness) - f0);
+        }
+        if f[20..23].iter().any(|&value| value > 0.) {
+            let sheen = read(8);
+            let strength = (0..3)
+                .map(|i| f[20 + i] * linear(sheen[i]))
+                .fold(0., f32::max)
+                .clamp(0., 1.);
+            roughness += (f[23] * read(9).w - roughness) * strength;
+        }
         let coat = (f[16] * read(5).x).clamp(0., 1.);
         if coat > 0. {
             let gloss = f[17] * read(6).y;
@@ -259,8 +345,17 @@ impl<'a> Baker<'a> {
             }
         }
         let diffuse = f[43] * read(17).w;
-        let scatter = f[42].max(diffuse * (1. - metallic)).clamp(0., 1.);
+        let scatter = (f[42] * read(21).w)
+            .max(diffuse * (1. - metallic))
+            .clamp(0., 1.);
         let transmission = (f[32] * read(12).x).clamp(0., 1.);
+        if transmission > 0. && f[33] > 0. && f[31] > 0. && f[31] < f32::MAX {
+            let distance = f[33] * read(13).y / f[31];
+            for i in 0..3 {
+                let attenuation = f[28 + i].clamp(0., 1.).powf(distance);
+                base[i] = encoded(linear(base[i]) * (1. + (attenuation - 1.) * transmission));
+            }
+        }
         base.w = self.opacity(base.w, transmission);
         let (normal, specular) = match format {
             Format::LabPbr => {
@@ -292,7 +387,7 @@ impl<'a> Baker<'a> {
         [rgba(base), rgba(normal), rgba(specular)]
     }
 
-    fn bake(mut self, part: &Primitive, format: Format) -> Result<Maps> {
+    fn bake(mut self, part: &Primitive, format: Format, requested: u32) -> Result<Maps> {
         let mut width = 1;
         let mut height = 1;
         for layer in self.layers.iter().flatten() {
@@ -304,8 +399,20 @@ impl<'a> Baker<'a> {
             return Err(Error::Capacity);
         }
         let size = Vec2::new(width as f32, height as f32);
-        if self.layers[1..].iter().all(Option::is_none) {
-            let [white, normal, specular] = self.channels(Vec2::ZERO, [Vec2::ZERO; 2], format, 0);
+        let factors = &self.surface.factors;
+        let absorption = factors[32] > 0. && factors[33] > 0. && factors[31] < f32::MAX;
+        if requested == 0 && !absorption && self.layers[1..].iter().all(Option::is_none) {
+            let [white, normal, specular] = self.channels(
+                Vec2::ZERO,
+                Coordinates {
+                    part,
+                    base: self.base.uv,
+                    point: Vec2::ZERO,
+                    projection: None,
+                },
+                format,
+                0,
+            );
             let mut color = self.layers[0]
                 .as_ref()
                 .map_or_else(|| white.to_vec(), |layer| layer.image.pixels.clone());
@@ -320,6 +427,7 @@ impl<'a> Baker<'a> {
                 color: encode(width, height, &color)?,
                 normal: encode(width, height, &normal.repeat(count))?,
                 specular: encode(width, height, &specular.repeat(count))?,
+                channels: Vec::new(),
             });
         }
 
@@ -354,12 +462,12 @@ impl<'a> Baker<'a> {
                 let index = first + i;
                 let texel =
                     Vec2::new((index % stride) as f32 + 0.5, (index / stride) as f32 + 0.5) / size;
-                let mut uv = [inverse.apply(texel); 2];
-                if let Some(&point) = other.get(index)
-                    && point.is_finite()
-                {
-                    uv[1 - base.uv] = point;
-                }
+                let uv = Coordinates {
+                    part,
+                    base: base.uv,
+                    point: inverse.apply(texel),
+                    projection: other.get(index).copied(),
+                };
                 [*color, *normal, *specular] = self.channels(texel, uv, format, index * 4);
             }
         };
@@ -378,18 +486,58 @@ impl<'a> Baker<'a> {
                 }
             });
         }
+        let mut channels = Vec::new();
+        let mut scratch = Vec::new();
+        let mut budget = 256_usize << 20;
+        for (id, layer) in self.layers.iter().enumerate() {
+            let Some(layer) = layer else { continue };
+            if requested & (1 << id) == 0 {
+                continue;
+            }
+            let pixels = if layer.direct {
+                &layer.image.pixels
+            } else {
+                scratch.resize(count * 4, 0);
+                for (index, out) in scratch.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                    let point =
+                        Vec2::new((index % stride) as f32 + 0.5, (index / stride) as f32 + 0.5)
+                            / size;
+                    let uv = Coordinates {
+                        part,
+                        base: base.uv,
+                        point: inverse.apply(point),
+                        projection: other.get(index).copied(),
+                    };
+                    out.copy_from_slice(&rgba(layer.sample(point, uv, index * 4)));
+                }
+                &scratch
+            };
+            let image = encode(width, height, pixels)?;
+            budget = budget.checked_sub(image.len()).ok_or(Error::Capacity)?;
+            channels.push((id, image));
+        }
         Ok(Maps {
             color: encode(width, height, color.as_flattened())?,
             normal: encode(width, height, normal.as_flattened())?,
             specular: encode(width, height, specular.as_flattened())?,
+            channels,
         })
     }
 }
 
 impl Instance {
     pub fn bake(&self, batch: usize, format: Format) -> Result<Maps> {
+        self.bake_material(batch, format, 0)
+    }
+
+    pub(crate) fn bake_material(
+        &self,
+        batch: usize,
+        format: Format,
+        channels: u32,
+    ) -> Result<Maps> {
         let batch = self.batches.get(batch).ok_or(Error::Input)?;
         let part = &self.model.primitives[batch.primitive];
-        Baker::new(&self.model, &self.pose.surfaces[batch.material]).bake(part, format)
+        Baker::new(&self.model, &self.pose.surfaces[batch.material]).bake(part, format, channels)
     }
 }

@@ -1,34 +1,28 @@
 package github.micheanl.mcgltf;
 
-import com.mojang.blaze3d.pipeline.BindGroupLayout;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.systems.RenderSystem;
 import github.micheanl.mcgltf.resources.Identifiers;
-import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import net.minecraft.client.renderer.ShaderDefines;
 
 final class PosePipeline extends RenderPipeline {
-    private static final Map<RenderPipeline, PosePipeline> PIPELINES = new ConcurrentHashMap<>();
+    private record Key(RenderPipeline parent, MaterialProgram program) {}
+    private static final Map<Key, PosePipeline> PIPELINES = new ConcurrentHashMap<>();
 
-    static RenderPipeline from(RenderPipeline parent) {
-        return PIPELINES.computeIfAbsent(parent, PosePipeline::new);
+    static int textureLimit() {
+        return RenderSystem.getDevice().getDeviceInfo().limits().maxTextureSizeForFormat(ShaderLayout.FORMAT);
     }
 
-    private static final BindGroupLayout ENTRIES = BindGroupLayout.builder()
-            .withSampler("Sampler3").withSampler("Sampler4").build();
+    static RenderPipeline from(RenderPipeline parent, MaterialProgram program) {
+        return PIPELINES.computeIfAbsent(new Key(parent, program), key -> new PosePipeline(key.parent(), key.program()));
+    }
 
-    private PosePipeline(RenderPipeline parent) {
-        super(Identifiers.create("pose/" + parent.getLocation().getPath()), Identifiers.create("core/deform"),
-                parent.getFragmentShader(), parent.getShaderDefines().withOverrides(
-                        ShaderDefines.builder().define("FLOAT_TEXELS").build()),
-                bindings(parent), parent.getColorTargetStates(), parent.getDepthStencilState(), parent.getPolygonMode(),
+    private PosePipeline(RenderPipeline parent, MaterialProgram program) {
+        super(Identifiers.create(program.path() + "/" + parent.getLocation().getPath()), Identifiers.create(program.vertex()),
+                Identifiers.create(program.shader()), parent.getShaderDefines().withOverrides(
+                        ShaderLayout.DEFINES),
+                ShaderLayout.bindings(parent.getBindGroupLayouts(), program), parent.getColorTargetStates(), parent.getDepthStencilState(), parent.getPolygonMode(),
                 parent.isCull(), parent.getVertexFormatBindings(), parent.getPrimitiveTopology(), parent.getSortKey());
-    }
-
-    private static ArrayList<BindGroupLayout> bindings(RenderPipeline parent) {
-        var layouts = new ArrayList<>(parent.getBindGroupLayouts());
-        layouts.add(ENTRIES);
-        return layouts;
     }
 }

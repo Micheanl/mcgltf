@@ -1,8 +1,10 @@
 #version 150
-
 #define SINGLE_FOG_DISTANCE
+#define VERTEX_STAGE
 
 #moj_import <light.glsl>
 #moj_import <fog.glsl>
+#moj_import <mcgltf/varying.glsl>
+#moj_import <mcgltf/table.glsl>
 #moj_import <mcgltf/deformation.glsl>
 #moj_import <mcgltf/entity.glsl>

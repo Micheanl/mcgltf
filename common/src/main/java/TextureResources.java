@@ -15,10 +15,14 @@ public final class TextureResources {
     private TextureResources() {}
 
     public static void beginFrame() {
-        FRAME.incrementAndGet();
+        WorldMaterials.reset();
+        Recording.collect();
+        Scene.beginFrame(FRAME.incrementAndGet());
+        Appearances.beginFrame();
+        PunctualLights.syncLevel();
     }
 
-    static long frame() {
+    public static long frame() {
         return FRAME.get();
     }
 

@@ -1,10 +1,14 @@
 use crate::accessor::{Attribute, FLOAT, UNSIGNED_BYTE, UNSIGNED_SHORT};
+use crate::bounds::{Bounds, Envelope};
 use crate::document::Document;
 use crate::draco::Draco;
 use crate::json::{Json, JsonValueTrait, Value};
 use crate::{Error, Result};
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3, Vec4};
+use sonic_rs::JsonContainerTrait;
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 #[repr(u32)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -45,6 +49,9 @@ pub struct Primitive {
     pub indices: Vec<u32>,
     pub(crate) morphs: Vec<Morph>,
     pub(crate) skin: Vec<Vec<Influence>>,
+    pub(crate) coordinates: BTreeMap<u32, Vec<Vec2>>,
+    pub(crate) colors: BTreeMap<u32, Vec<[u16; 4]>>,
+    pub(crate) envelope: OnceLock<Envelope>,
     pub min: Vec3,
     pub max: Vec3,
 }
@@ -53,12 +60,6 @@ pub(crate) struct Mesh {
     pub parts: std::ops::Range<usize>,
     pub weights: Vec<f32>,
     pub targets: Vec<String>,
-}
-
-pub fn bounds(vertices: &[Vertex]) -> (Vec3, Vec3) {
-    vertices.iter().fold((Vec3::MAX, Vec3::MIN), |(lo, hi), v| {
-        (lo.min(v.position), hi.max(v.position))
-    })
 }
 
 fn indices(field: Option<Attribute<'_>>, count: u32, mode: u32) -> Result<(Topology, Vec<u32>)> {
@@ -130,7 +131,8 @@ fn generate_basis(
     indices: &[u32],
     normals: bool,
     tangents: bool,
-    uv1: bool,
+    set: u32,
+    extra: Option<&[Vec2]>,
 ) {
     let mut bitangents = if tangents {
         vec![Vec3::ZERO; vertices.len()]
@@ -142,9 +144,14 @@ fn generate_basis(
         let e1 = b.position - a.position;
         let e2 = c.position - a.position;
         let normal = e1.cross(e2);
-        let uv = |v: &Vertex| if uv1 { v.uv1 } else { v.uv };
-        let d1 = uv(b) - uv(a);
-        let d2 = uv(c) - uv(a);
+        let uv = |v: &Vertex, id: u32| match set {
+            0 => v.uv,
+            1 => v.uv1,
+            _ => extra.map_or(Vec2::ZERO, |values| values[id as usize]),
+        };
+        let origin = uv(a, i);
+        let d1 = uv(b, j) - origin;
+        let d2 = uv(c, k) - origin;
         let det = d1.perp_dot(d2);
         let valid = tangents && det.abs() > 1e-12;
         for id in [i, j, k].map(|id| id as usize) {
@@ -175,6 +182,15 @@ fn generate_basis(
     }
 }
 
+fn color(attribute: Attribute<'_>, index: u32) -> Result<[u16; 4]> {
+    let value = if attribute.width() == 4 {
+        Vec4::from_array(attribute.vector(index)?)
+    } else {
+        Vec3::from_array(attribute.vector(index)?).extend(1.)
+    };
+    Ok(value.to_array().map(|v| (v * 65535.).round() as u16))
+}
+
 fn vectors(doc: &Document<'_>, target: &Value, field: &str, count: u32) -> Result<Vec<Vec3>> {
     let Some(id) = target.index_of(field)? else {
         return Ok(Vec::new());
@@ -187,6 +203,18 @@ fn vectors(doc: &Document<'_>, target: &Value, field: &str, count: u32) -> Resul
 }
 
 impl Primitive {
+    pub(crate) fn coordinate(&self, set: usize, index: u32) -> Vec2 {
+        let i = index as usize;
+        match set {
+            0 => self.vertices[i].uv,
+            1 => self.vertices[i].uv1,
+            _ => self
+                .coordinates
+                .get(&(set as u32))
+                .map_or(Vec2::ZERO, |uv| uv[i]),
+        }
+    }
+
     pub(crate) fn load(
         doc: &Document<'_>,
         part: &Value,
@@ -218,6 +246,37 @@ impl Primitive {
         let colors = field("COLOR_0", 3..=4)?;
         let uv = field("TEXCOORD_0", 2..=2)?;
         let uv1 = field("TEXCOORD_1", 2..=2)?;
+        let mut coordinates = BTreeMap::new();
+        let mut extra_colors = BTreeMap::new();
+        for (name, value) in attributes.as_object().ok_or(Error::Input)? {
+            if let Some(set) = name.strip_prefix("TEXCOORD_") {
+                let set = set.parse::<u32>().map_err(|_| Error::Layout)?;
+                if set < 2 {
+                    continue;
+                }
+                let attr = get(value.unsigned()? as usize)?.checked(count, 2..=2)?;
+                doc.claim(count as usize * size_of::<Vec2>())?;
+                let values = (0..count)
+                    .map(|i| attr.vector(i).map(Vec2::from_array))
+                    .collect::<Result<Vec<_>>>()?;
+                if coordinates.insert(set, values).is_some() {
+                    return Err(Error::Layout);
+                }
+            } else if let Some(set) = name.strip_prefix("COLOR_") {
+                let set = set.parse::<u32>().map_err(|_| Error::Layout)?;
+                if set == 0 {
+                    continue;
+                }
+                let attr = get(value.unsigned()? as usize)?.checked(count, 3..=4)?;
+                doc.claim(count as usize * size_of::<[u16; 4]>())?;
+                let values = (0..count)
+                    .map(|i| color(attr, i))
+                    .collect::<Result<Vec<_>>>()?;
+                if extra_colors.insert(set, values).is_some() {
+                    return Err(Error::Layout);
+                }
+            }
+        }
         doc.claim(count as usize * size_of::<Vertex>())?;
         let (topology, indices, shared) = if let Some(data) = &compressed {
             (Topology::Triangles, data.indices()?, true)
@@ -252,18 +311,13 @@ impl Primitive {
         }
         let mut vertices = Vec::with_capacity(count as usize);
         for i in 0..count {
-            let color = match colors {
-                Some(c) if c.width() == 4 => Vec4::from_array(c.vector(i)?),
-                Some(c) => Vec3::from_array(c.vector(i)?).extend(1.),
-                None => Vec4::ONE,
-            };
             vertices.push(Vertex {
                 position: Vec3::from_array(positions.vector(i)?),
                 normal: normals.map_or(Ok(Vec3::ZERO), |v| v.vector(i).map(Vec3::from_array))?,
                 tangent: tangents.map_or(Ok(Vec4::ZERO), |v| v.vector(i).map(Vec4::from_array))?,
                 uv: uv.map_or(Ok(Vec2::ZERO), |v| v.vector(i).map(Vec2::from_array))?,
                 uv1: uv1.map_or(Ok(Vec2::ZERO), |v| v.vector(i).map(Vec2::from_array))?,
-                color: color.to_array().map(|v| (v * 65535.).round() as u16),
+                color: colors.map_or(Ok([u16::MAX; 4]), |attr| color(attr, i))?,
             });
         }
         let mut skin = Vec::new();
@@ -311,6 +365,9 @@ impl Primitive {
             indices,
             morphs,
             skin,
+            coordinates,
+            colors: extra_colors,
+            envelope: OnceLock::new(),
             min: Vec3::ZERO,
             max: Vec3::ZERO,
         };
@@ -323,15 +380,21 @@ impl Primitive {
             } else {
                 &[]
             };
+            let set = materials[material].surface.maps[2].uv as u32;
             generate_basis(
                 &mut result.vertices,
                 triangles,
                 normals.is_none(),
                 tangents.is_none(),
-                materials[material].surface.maps[2].uv == 1.,
+                set,
+                result.coordinates.get(&set).map(Vec::as_slice),
             );
         }
-        (result.min, result.max) = bounds(&result.vertices);
+        let mut bounds = Bounds::default();
+        for vertex in &result.vertices {
+            bounds.include(vertex.position);
+        }
+        (result.min, result.max) = bounds.limits();
         Ok(result)
     }
 
@@ -344,6 +407,12 @@ impl Primitive {
             Ok(())
         }
         expand(&mut self.vertices, &self.indices, doc)?;
+        for values in self.coordinates.values_mut() {
+            expand(values, &self.indices, doc)?;
+        }
+        for values in self.colors.values_mut() {
+            expand(values, &self.indices, doc)?;
+        }
         for set in &mut self.skin {
             expand(set, &self.indices, doc)?;
         }

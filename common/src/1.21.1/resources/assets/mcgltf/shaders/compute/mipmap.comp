@@ -1,0 +1,104 @@
+#version 430 core
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(rgba8, binding = 0) readonly uniform image2D source;
+layout(rgba8, binding = 1) writeonly uniform image2D destination;
+uniform int content;
+const int COLOR = 0;
+const int NORMAL = 1;
+const int LAB_NORMAL = 2;
+const int LAB_SPECULAR = 3;
+
+vec3 linearColor(vec3 c) {
+    return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThanEqual(c, vec3(0.04045)));
+}
+
+vec3 displayColor(vec3 c) {
+    return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, lessThanEqual(c, vec3(0.0031308)));
+}
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(destination);
+    if (any(greaterThanEqual(pixel, size))) return;
+    ivec2 inputSize = imageSize(source);
+    vec2 scale = vec2(inputSize) / vec2(size);
+    vec2 start = vec2(pixel) * scale;
+    vec2 end = min(start + scale, vec2(inputSize));
+    ivec2 limit = ivec2(ceil(end));
+    vec4 sum = vec4(0.0);
+    float zSum = 0.0;
+    float metalWeight = 0.0;
+    float dielectricWeight = 0.0;
+    float dielectricF0 = 0.0;
+    float bestMetalWeight = 0.0;
+    float bestMetalF0 = 0.0;
+    float scatterWeight = 0.0;
+    float scatterSum = 0.0;
+    float porosityWeight = 0.0;
+    float porositySum = 0.0;
+    float emitWeight = 0.0;
+    float emitSum = 0.0;
+    float totalWeight = 0.0;
+    for (int y = int(start.y); y < limit.y; ++y) {
+        for (int x = int(start.x); x < limit.x; ++x) {
+            vec2 cell = vec2(x, y);
+            vec2 span = min(end, cell + 1.0) - max(start, cell);
+            float weight = span.x * span.y;
+            vec4 v = imageLoad(source, ivec2(x, y));
+            if (content == COLOR) {
+                v.rgb = linearColor(v.rgb) * v.a;
+            } else if (content == LAB_NORMAL) {
+                vec2 xy = v.xy * 2.0 - 1.0;
+                zSum += weight * sqrt(max(0.0, 1.0 - dot(xy, xy)));
+            } else if (content == LAB_SPECULAR) {
+                if (v.g >= 229.5 / 255.0) {
+                    metalWeight += weight;
+                    if (weight >= bestMetalWeight) {
+                        bestMetalWeight = weight;
+                        bestMetalF0 = v.g;
+                    }
+                } else {
+                    dielectricWeight += weight;
+                    dielectricF0 += v.g * weight;
+                }
+                if (v.b > 64.5 / 255.0) {
+                    scatterWeight += weight;
+                    scatterSum += v.b * weight;
+                } else {
+                    porosityWeight += weight;
+                    porositySum += v.b * weight;
+                }
+                if (v.a < 254.5 / 255.0) {
+                    emitWeight += weight;
+                    emitSum += v.a * weight;
+                }
+            }
+            sum += v * weight;
+            totalWeight += weight;
+        }
+    }
+    float invWeight = totalWeight > 0.0 ? 1.0 / totalWeight : 0.0;
+    vec4 outputColor = sum * invWeight;
+    if (content == COLOR) {
+        outputColor.rgb = sum.a > 0.0 ? displayColor(sum.rgb / sum.a) : vec3(0.0);
+    } else if (content == NORMAL || content == LAB_NORMAL) {
+        vec3 n = outputColor.xyz * 2.0 - 1.0;
+        if (content == LAB_NORMAL) n.z = zSum * invWeight;
+        vec3 unitNormal = dot(n, n) > 1e-6 ? normalize(n) : vec3(0.0, 0.0, 1.0);
+        outputColor.xy = unitNormal.xy * 0.5 + 0.5;
+        if (content == NORMAL) outputColor.z = unitNormal.z * 0.5 + 0.5;
+    } else if (content == LAB_SPECULAR) {
+        if (metalWeight >= dielectricWeight && metalWeight > 0.0) {
+            outputColor.g = bestMetalF0;
+        } else if (dielectricWeight > 0.0) {
+            outputColor.g = dielectricF0 / dielectricWeight;
+        }
+        if (scatterWeight >= porosityWeight && scatterWeight > 0.0) {
+            outputColor.b = scatterSum / scatterWeight;
+        } else if (porosityWeight > 0.0) {
+            outputColor.b = porositySum / porosityWeight;
+        }
+        outputColor.a = emitWeight > 0.0 ? emitSum * invWeight : 1.0;
+    }
+    imageStore(destination, pixel, outputColor);
+}

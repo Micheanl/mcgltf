@@ -1,38 +1,70 @@
 package github.micheanl.mcgltf;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import github.micheanl.mcgltf.Material.Channel;
 import github.micheanl.mcgltf.resources.Identifiers;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Objects;
 import net.minecraft.client.renderer.texture.TextureManager;
 import org.joml.Matrix4f;
 
 final class Deformation implements AutoCloseable {
     private static final int VECTOR = 4 * Float.BYTES;
-    private static final int HEADER = 7 * VECTOR;
+    private static final int ENTITY = VECTOR + Material.MAP_SIZE * Float.BYTES;
+    private static final int VIEW = ENTITY + VECTOR;
+    private static final int POSE = VIEW + Geometry.MATRIX_SIZE;
+    private static final int HAS_EFFECTS = 1;
+    private static final int HAS_LIGHTING = 2;
+    private static final int POINT = 4;
+    private static final int LINE = 8;
+    private static final int UV_SHIFT = 4;
+    private static final int LIGHTS = VECTOR;
+
     private final TextureManager manager;
-    private final PoseStack origin = new PoseStack();
-    private final Matrix4f local = new Matrix4f();
+    private final TextureStream stream = new TextureStream();
+    private final float strokeRadius;
+    private final int limit;
+    private final long capacity;
     private final String prefix;
-    private final HashMap<Integer, Mesh> meshes = new HashMap<>();
+    private final PoseStack origin = new PoseStack();
+    private record Layout(int primitive, boolean tangents) {}
+    private final HashMap<Layout, Mesh> meshes = new HashMap<>();
+    private final ArrayList<Illumination> lights = new ArrayList<>();
+    long geometryBytes;
+    long tableBytes;
+    long lightingBytes;
     private Slot pose;
     private int nextId;
 
-    private record Mesh(String path, int groups, int targets, ArrayList<Slot> slots) {}
+    private static final class Mesh {
+        final Model.Mesh source;
+        final Model.Topology topology;
+        final ArrayList<Slot> slots = new ArrayList<>();
+        String path;
+        int groups;
+        int targets;
 
-    private static final class Table {
+        Mesh(Model.Mesh source) {
+            this.source = source;
+            topology = source.primitive().topology();
+        }
+    }
+
+    private final class Table {
         private final int width;
         private final int height;
         final ByteBuffer data;
 
         Table(int bytes) {
             int count = Math.ceilDiv(bytes, VECTOR);
-            int columns = Integer.highestOneBit((int) Math.sqrt(count)) * 2;
+            int maxColumns = limit / FloatTexture.PIXELS_PER_VECTOR;
+            int columns = Math.min(maxColumns, Integer.highestOneBit((int) Math.sqrt(count)) * 2);
             int rows = Math.ceilDiv(count, columns);
-            int scale = FloatTexture.PIXELS_PER_VECTOR;
-            width = columns * scale;
+            width = columns * FloatTexture.PIXELS_PER_VECTOR;
             height = rows;
             data = ByteBuffer.allocateDirect(Math.multiplyExact(columns * VECTOR, rows)).order(ByteOrder.nativeOrder());
         }
@@ -42,51 +74,179 @@ final class Deformation implements AutoCloseable {
         }
     }
 
-    Deformation(TextureManager manager, String prefix) {
-        this.manager = manager;
-        this.prefix = prefix;
+    private final class Upload {
+        final String path;
+        private Table table;
+        private FloatTexture texture;
+        private ByteBuffer writing;
+        private int capacity;
+        long frame = -1;
+
+        Upload(String path) {
+            this.path = path;
+        }
+
+        ByteBuffer begin(int bytes) {
+            if (capacity < bytes) {
+                table = new Table(bytes);
+                capacity = table.data.capacity();
+                texture = null;
+            }
+            writing = texture == null ? table.data.clear() : stream.begin(texture.writable());
+            return writing;
+        }
+
+        void publish() {
+            writing.clear();
+            writing = null;
+            Profiling.current().incrementCounter("mcgltf.tableBytes", capacity);
+            if (texture == null) {
+                texture = table.register(manager, path);
+                table = null;
+            } else {
+                stream.submit(texture);
+            }
+            tableBytes += capacity;
+        }
+
+        void release() {
+            if (capacity > 0) {
+                manager.release(Identifiers.create(path));
+                capacity = 0;
+                table = null;
+                texture = null;
+                writing = null;
+            }
+        }
     }
 
-    private Mesh mesh(ModelInstance instance, int primitive) {
-        // Every instance needs pose-only evaluation, including those reusing another instance's mesh.
-        var owner = instance.gpuHandle();
-        var previous = meshes.get(primitive);
-        if (previous != null) {
-            return previous;
+    private final class Illumination {
+        private final Upload upload = new Upload(prefix + "lights/" + lights.size());
+        private WorldLighting[] grids;
+        private ModelInstance owner;
+        private int revision;
+        private int placements;
+
+        boolean matches(ModelInstance instance, Placements copies) {
+            if (instance.lightRecords() == 0 ? owner != null : owner != instance || revision != instance.lightRevision()) {
+                return false;
+            }
+            var other = copies.lighting();
+            if (grids == null || other == null) return grids == other;
+            if (placements != copies.count() || grids.length != other.length) return false;
+            for (int i = 0; i < grids.length; i++) {
+                if (!grids[i].sameCells(other[i])) return false;
+            }
+            return true;
         }
-        var output = Directory.result();
-        var handle = Bindings.geometry(owner, primitive, output);
-        if (handle == null) {
-            throw new IllegalStateException(Directory.error(output));
+
+        void update(ModelInstance instance, Placements copies) {
+            var regions = copies.lighting();
+            int count = regions == null ? 0 : regions.length;
+            int headers = LIGHTS + instance.lightingBytes();
+            var data = upload.begin(Math.toIntExact(headers + copies.lightingBytes()));
+            data.putFloat(count).putFloat(copies.count()).putFloat(0).putFloat(instance.lightRecords());
+            instance.writeLights(data.position(LIGHTS));
+            int start = headers / VECTOR + count;
+            for (int i = 0; i < count; i++) {
+                regions[i].write(data, headers + i * VECTOR, start);
+                start += regions[i].vectors();
+            }
+            upload.publish();
+            lightingBytes += upload.capacity;
+            grids = regions;
+            placements = copies.count();
+            owner = instance.lightRecords() == 0 ? null : instance;
+            revision = instance.lightRevision();
         }
-        try {
-            var directory = new Directory(output);
-            var mesh = new Mesh(prefix + "mesh/" + primitive, directory.number(), directory.number(), new ArrayList<>());
-            var source = directory.buffer();
-            directory.finish();
-            var table = new Table(source.remaining());
-            // The texture manager can reload this table after the native transfer has been released.
-            table.data.put(0, source, 0, source.remaining());
-            table.register(manager, mesh.path());
-            meshes.put(primitive, mesh);
+    }
+
+    Deformation(TextureManager manager, String prefix, float strokeRadius) {
+        this.strokeRadius = strokeRadius;
+        this.manager = manager;
+        this.prefix = prefix;
+        limit = PosePipeline.textureLimit();
+        capacity = (long) limit * (limit / FloatTexture.PIXELS_PER_VECTOR) * VECTOR;
+    }
+
+    private static boolean embedded(Model.Topology topology, ModelInstance.Batch batch, Material surface, boolean layered) {
+        return !layered && !batch.isDynamic() && topology != Model.Topology.LINES && !surface.usesSecondaryCoordinates();
+    }
+
+    boolean supports(Model.Mesh mesh, ModelInstance instance, ModelInstance.Batch batch, Material surface,
+                     Placements copies, boolean layered) {
+        if (layered && mesh.coordinates().size() + 2 > LayeredMaterial.UV_SETS) return false;
+        long lightSize = LIGHTS + (long) instance.lightingBytes() + copies.lightingBytes();
+        long poseSize = POSE + (long) batch.palette().remaining() + ((long) copies.count() + copies.gridCount()) * Geometry.MATRIX_SIZE
+                + Math.ceilDiv(batch.weights().remaining(), VECTOR) * (long) VECTOR
+                + (layered ? LayeredMaterial.BYTES : Material.EFFECT_BYTES) + VECTOR;
+        if (mesh.coordinates().size() >= 1 << (Float.PRECISION - UV_SHIFT) || lightSize > capacity || poseSize > capacity || lightSize / VECTOR > 1 << Float.PRECISION
+                || copies.count() > 1 << Float.PRECISION) {
+            return false;
+        }
+        int storage = layered ? mesh.tangentStorage() : mesh.storage();
+        return embedded(mesh.primitive().topology(), batch, surface, layered) || storage > 0 && storage <= capacity;
+    }
+
+    private Mesh mesh(ModelInstance instance, ModelInstance.Batch batch, Material surface, boolean layered) {
+        int primitive = batch.primitive();
+        var mesh = meshes.computeIfAbsent(new Layout(primitive, layered), id -> new Mesh(instance.model().geometry.get(id.primitive)));
+        if (embedded(mesh.topology, batch, surface, layered)) {
             return mesh;
-        } finally {
-            Bindings.releaseGeometry(handle);
         }
+        var owner = instance.gpuHandle();
+        if (mesh.path != null) {
+            return mesh;
+        }
+        var source = instance.model().geometry.get(primitive);
+        var table = new Table(layered ? source.tangentStorage() : source.storage());
+        if (Bindings.writeGeometry(owner, primitive, layered ? 1 : 0, table.data, table.data.capacity()) != 0) {
+            throw new IllegalStateException("Cannot fill the glTF geometry table");
+        }
+        Profiling.current().incrementCounter("mcgltf.geometryBytes", table.data.capacity());
+        String path = prefix + (layered ? "basis/" : "mesh/") + primitive;
+        table.register(manager, path);
+        geometryBytes += table.data.capacity();
+        mesh.path = path;
+        mesh.groups = source.groups();
+        mesh.targets = source.targets();
+        return mesh;
     }
 
     void begin() {
         pose = null;
     }
 
-    Slot prepare(ModelInstance instance, ModelInstance.Batch batch, RenderContext context,
-                 String color, boolean cull, WorldLighting lighting) {
-        var mesh = mesh(instance, batch.primitive());
-        // A submitted draw may run later in the frame. Never overwrite its pose.
+    private String lighting(ModelInstance instance, Placements copies, long frame) {
+        if (copies.lighting() == null && instance.lightRecords() == 0) {
+            return null;
+        }
+        Illumination free = null;
+        for (var candidate : lights) {
+            if (candidate.matches(instance, copies)) {
+                candidate.upload.frame = frame;
+                return candidate.upload.path;
+            }
+            if (free == null && candidate.upload.frame != frame) {
+                free = candidate;
+            }
+        }
+        if (free == null) {
+            free = new Illumination();
+            lights.add(free);
+        }
+        free.update(instance, copies);
+        free.upload.frame = frame;
+        return free.upload.path;
+    }
+
+    Slot prepare(ModelInstance instance, ModelInstance.Batch batch, RenderContext context, Material surface,
+                 String color, Textures textures, Placements copies, LayeredMaterial material) {
+        var mesh = mesh(instance, batch, surface, material != null);
         long frame = TextureResources.frame();
         Slot slot = null;
         for (var candidate : mesh.slots) {
-            if (candidate.frame != frame) {
+            if (candidate.upload.frame != frame) {
                 slot = candidate;
                 break;
             }
@@ -95,143 +255,157 @@ final class Deformation implements AutoCloseable {
             slot = new Slot(mesh, prefix + "pose/" + nextId++);
             mesh.slots.add(slot);
         }
-        int map = batch.material() * Material.SIZE + Material.FACTORS * Float.BYTES;
-        if (pose == null || !pose.compatible(mesh, batch.node(), instance.surfaces, map)) {
-            slot.update(instance, batch, context, map, lighting);
+        var lighting = surface.isUnlit() ? null : lighting(instance, copies, frame);
+        boolean lit = lighting != null;
+        if (pose == null || pose.lit != lit || !Objects.equals(material, pose.material)
+                || !pose.compatible(mesh, batch.node(), surface, copies)) {
+            slot.update(instance, batch, context, surface, lit, copies, material);
             pose = slot;
         }
-        slot.bind(frame, color, cull, pose.path, batch);
+        var model = instance.model();
+        String geometry = mesh.path == null ? color : mesh.path;
+        if (!lit) lighting = color;
+        boolean cull = mesh.topology == Model.Topology.TRIANGLES && !surface.isDoubleSided();
+        var inputs = material != null ? material.inputs(geometry, pose.upload.path, lighting, cull)
+                : new LayerTextures(color, geometry, pose.upload.path, lighting, List.of(
+                    textures.map(model, surface, Channel.EMISSIVE, surface.emits(), color),
+                    textures.map(model, surface, Channel.TRANSMISSION, surface.transmissionWeight() > 0, color),
+                    textures.map(model, surface, Channel.OCCLUSION, surface.occluded(), color)),
+                    cull, surface.blended() && DeformedLayer.OIT.getAsBoolean(), MaterialProgram.DEFORM);
+        slot.bind(frame, inputs, copies);
         return slot;
     }
 
     final class Slot {
         private final Mesh mesh;
-        private final String path;
-        private Table table;
-        private int size;
-        private int mapOffset;
-        private String posePath;
-        private boolean[] reversed = new boolean[0];
+        private final Upload upload;
         private final Matrix4f transform = new Matrix4f();
-        private FloatTexture texture;
-        private String color;
-        private boolean cull;
+        private boolean reversed;
+        private int templates;
+        private Placements order;
+        private LayerTextures inputs;
+        private LayeredMaterial material;
+        private boolean lit;
+        private boolean effects;
+        private int base;
         private ModelInstance instance;
-        private WorldLighting world;
         private long revision;
-        private long frame;
         private int light;
         private int overlay;
-        private float red;
-        private float green;
-        private float blue;
         private int node;
         private DeformedLayer layer;
         private VertexStream.Cache cache;
+        private Model.Mesh geometry;
+        private int colors;
 
         Slot(Mesh mesh, String path) {
             this.mesh = mesh;
-            this.path = path;
+            upload = new Upload(path);
         }
 
-        // Primitives of one node share joints and morph weights. Their UV transforms can differ.
-        boolean compatible(Mesh other, int node, ByteBuffer fields, int map) {
-            if (this.node != node || mesh.groups != other.groups || mesh.targets != other.targets) {
+        boolean compatible(Mesh other, int node, Material surface, Placements copies) {
+            if (!copies.samePose(order) || this.node != node || mesh.topology != other.topology
+                    || mesh.groups != other.groups || mesh.targets != other.targets
+                    || mesh.source != other.source && (!mesh.source.coordinates().isEmpty() || !other.source.coordinates().isEmpty())) {
                 return false;
             }
-            return fields.getLong(mapOffset) == fields.getLong(map)
-                    && fields.getLong(mapOffset + 8) == fields.getLong(map + 8)
-                    && fields.getLong(mapOffset + 16) == fields.getLong(map + 16);
+            if (base == surface.base()) {
+                return true;
+            }
+            return !effects && !surface.hasParameters() && surface.sharesCoordinates(base);
         }
 
-        void bind(long frame, String color, boolean cull, String posePath, ModelInstance.Batch batch) {
-            if (!color.equals(this.color) || cull != this.cull || !posePath.equals(this.posePath)) {
-                layer = DeformedLayer.create(color, mesh.path(), posePath, cull);
-                this.color = color;
-                this.cull = cull;
-                this.posePath = posePath;
+        void bind(long frame, LayerTextures inputs, Placements copies) {
+            if (!inputs.equals(this.inputs)) {
+                layer = DeformedLayer.create(inputs);
+                this.inputs = inputs;
             }
-            // A reflected copy has opposite winding even when all vertex attributes are unchanged.
-            boolean changed = reversed.length != batch.count();
-            if (changed) {
-                reversed = new boolean[batch.count()];
-            }
-            for (int i = 0; i < reversed.length; i++) {
-                Geometry.matrix(batch.transforms(), i * Geometry.MATRIX_SIZE, local);
-                boolean mirrored = local.determinant3x3() < 0;
-                changed |= mirrored != reversed[i];
-                reversed[i] = mirrored;
-            }
-            if (changed && cache != null) {
+            int count = Instancing.configure(layer.type(), copies.count()) ? 1 : copies.count();
+            if (cache != null && (templates != count || reversed != copies.reversed())) {
                 cache.retire();
                 cache = null;
             }
-            this.frame = frame;
+            reversed = copies.reversed();
+            templates = count;
+            upload.frame = frame;
         }
 
-        // The pose texture already contains the caller's transform.
         PoseStack origin() { return origin; }
-        int copies() { return reversed.length; }
-        boolean mirrored(int copy) { return reversed[copy]; }
+        int templates() { return templates; }
+        boolean mirrored() { return reversed; }
+        boolean oit() { return inputs.oit(); }
+        MaterialProgram program() { return inputs.program(); }
 
-        void update(ModelInstance owner, ModelInstance.Batch batch, RenderContext context, int map, WorldLighting lighting) {
+        void update(ModelInstance owner, ModelInstance.Batch batch, RenderContext context, Material surface,
+                    boolean lit, Placements copies, LayeredMaterial material) {
             var matrix = context.poses().last().pose();
-            if (world != lighting || owner != instance || revision != owner.revision || node != batch.node()
-                    || mapOffset != map || !transform.equals(matrix)) {
-                int weights = Math.ceilDiv(batch.weights().remaining(), VECTOR) * VECTOR;
-                int tail = Math.addExact(HEADER + batch.palette().remaining() + weights, batch.transforms().remaining());
-                int required = lighting == null ? tail : Math.addExact(tail, lighting.bytes());
-                if (table == null || size < required) {
-                    table = new Table(required);
-                    size = required;
-                    texture = null;
-                }
-                var data = table.data;
-                var fields = owner.surfaces;
-                float angle = fields.getFloat(map + 16);
-                int joints = batch.palette().remaining() / Geometry.MATRIX_SIZE;
-                data.clear().putFloat(mesh.groups).putFloat(mesh.targets);
-                data.putFloat(joints).putFloat(fields.getFloat(map + 20));
-                data.put(VECTOR, fields, map, VECTOR).position(2 * VECTOR);
-                data.putFloat((float) Math.sin(angle)).putFloat((float) Math.cos(angle));
-                int firstLight = lighting == null ? 0 : tail / VECTOR;
-                data.putFloat(firstLight);
-                matrix.get(3 * VECTOR, data);
-                data.put(HEADER, batch.palette(), 0, batch.palette().remaining());
-                data.put(HEADER + batch.palette().remaining(), batch.weights(), 0, batch.weights().remaining());
-                data.put(tail - batch.transforms().remaining(), batch.transforms(), 0, batch.transforms().remaining());
-                if (lighting != null) {
-                    lighting.write(data, tail);
-                }
-                data.clear();
-                if (texture == null) {
-                    texture = table.register(manager, path);
-                } else {
-                    texture.update();
-                }
-                instance = owner;
-                mapOffset = map;
-                world = lighting;
-                node = batch.node();
-                revision = owner.revision;
-                transform.set(matrix);
+            if (copies.samePose(order) && owner == instance && revision == owner.revision && node == batch.node()
+                    && base == surface.base() && this.lit == lit && light == context.light()
+                    && overlay == context.overlay() && transform.equals(matrix) && Objects.equals(this.material, material)) {
+                order = copies;
+                return;
             }
+            int weights = Math.ceilDiv(batch.weights().remaining(), VECTOR) * VECTOR;
+            boolean extra = material != null || surface.hasParameters();
+            int stroke = switch (mesh.topology) {
+                case POINTS -> POINT;
+                case LINES -> LINE;
+                case TRIANGLES -> 0;
+            };
+            int parameters = POSE + (material != null ? LayeredMaterial.BYTES : extra ? Material.EFFECT_BYTES : 0);
+            int palette = stroke == 0 ? parameters : parameters + VECTOR;
+            int paletteEnd = Math.addExact(palette, batch.palette().remaining());
+            int transforms = Math.addExact(paletteEnd, weights);
+            var data = upload.begin(Math.addExact(transforms, (copies.count() + copies.gridCount()) * Geometry.MATRIX_SIZE));
+            int joints = batch.palette().remaining() / Geometry.MATRIX_SIZE;
+            int flags = (extra ? HAS_EFFECTS : 0) | (lit ? HAS_LIGHTING : 0) | stroke;
+            flags |= Math.ceilDiv(mesh.source.coordinates().size(), 2) << UV_SHIFT;
+            data.putFloat(mesh.groups).putFloat(mesh.targets).putFloat(joints).putFloat(flags);
+            if (material == null) {
+                surface.writeTransform(data, Channel.BASE_COLOR, true, mesh.source);
+            } else {
+                data.putFloat(surface.channels()).putFloat(mesh.source.coordinates().size() + 2);
+            }
+            data.position(ENTITY);
+            data.putFloat(context.light() & 0xffff).putFloat(context.light() >>> 16);
+            data.putFloat(context.overlay() & 0xffff).putFloat(context.overlay() >>> 16);
+            matrix.get(VIEW, data);
+            if (material != null) {
+                material.write(data.position(POSE), surface, mesh.source);
+            } else if (extra) {
+                surface.writeEffects(data.position(POSE), mesh.source, batch.node());
+            }
+            if (stroke != 0) {
+                data.putFloat(parameters, strokeRadius);
+            }
+            data.put(palette, batch.palette(), 0, batch.palette().remaining());
+            data.put(paletteEnd, batch.weights(), 0, batch.weights().remaining());
+            copies.write(data, transforms, batch.transforms());
+            upload.publish();
+            instance = owner;
+            order = copies;
+            base = surface.base();
+            node = batch.node();
+            revision = owner.revision;
+            this.lit = lit;
+            this.material = material;
+            light = context.light();
+            overlay = context.overlay();
+            effects = extra;
+            transform.set(matrix);
         }
 
         DeformedLayer layer() { return layer; }
 
-        VertexStream.Cache cache(int count, int light, int overlay, float red, float green, float blue) {
-            if (cache == null || this.light != light || this.overlay != overlay || this.red != red
-                    || this.green != green || this.blue != blue) {
-                if (cache != null) {
-                    cache.retire();
-                }
+        VertexStream.Cache cache(int count, Model.Mesh source, int colorSet) {
+            if (cache != null && (geometry != source || colors != colorSet)) {
+                cache.retire();
+                cache = null;
+            }
+            if (cache == null) {
                 cache = new VertexStream.Cache(count);
-                this.light = light;
-                this.overlay = overlay;
-                this.red = red;
-                this.green = green;
-                this.blue = blue;
+                geometry = source;
+                colors = colorSet;
             }
             return cache;
         }
@@ -240,18 +414,21 @@ final class Deformation implements AutoCloseable {
             if (cache != null) {
                 cache.retire();
             }
-            if (table != null) {
-                manager.release(Identifiers.create(path));
-            }
+            upload.release();
         }
     }
 
     @Override
     public void close() {
-        pose = null;
+        begin();
+        stream.close();
+        lights.forEach(light -> light.upload.release());
+        lights.clear();
         for (var mesh : meshes.values()) {
             mesh.slots.forEach(Slot::close);
-            manager.release(Identifiers.create(mesh.path()));
+            if (mesh.path != null) {
+                manager.release(Identifiers.create(mesh.path));
+            }
         }
         meshes.clear();
     }

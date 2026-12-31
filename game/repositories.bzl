@@ -13,10 +13,16 @@ def _shader_metadata(ctx):
     if path.exists:
         program = json.decode(ctx.read(path))
         namespaced = ":" in program["vertex"]
-        program["vertex"] = "mcgltf:core/deform" if namespaced else "mcgltf/deform"
-        program["samplers"].extend([{"name": name} for name in ["Sampler3", "Sampler4"]])
+        first = len(program["samplers"])
+        samplers = program["samplers"]
         folder = "mcgltf/shaders/core" if namespaced else "minecraft/shaders/core/mcgltf"
-        ctx.file("src/main/resources/assets/" + folder + "/deform.json", json.encode(program), executable = False)
+        prefix = "mcgltf:core/" if namespaced else "mcgltf/"
+        for name in ["deform", "layered", "transmission"]:
+            program["vertex"] = prefix + ("deform" if name == "deform" else "physical")
+            program["fragment"] = prefix + name
+            count = 6 if name == "deform" else 9
+            program["samplers"] = samplers + [{"name": "Sampler" + str(first + index)} for index in range(count)]
+            ctx.file("src/main/resources/assets/" + folder + "/" + name + ".json", json.encode(program), executable = False)
     ctx.delete("shader_interface")
 
 def _game(ctx):
@@ -66,8 +72,10 @@ package(default_visibility = ["//visibility:public"])
 exports_files(["version.json"] + glob(["*.jar", "*.txt"], allow_empty = True))
 filegroup(name = "shader_metadata", srcs = glob(["src/main/resources/**"], allow_empty = True))
 filegroup(name = "libraries", srcs = glob(["lib/*.jar"]))
+filegroup(name = "joml", srcs = glob(["lib/joml-*.jar"]))
 filegroup(name = "compile_libraries", srcs = glob(["lib/*.jar"], exclude = ["lib/joml-*.jar"]))
 filegroup(name = "mixin", srcs = glob(["fabric/sponge-mixin-*.jar"]))
+filegroup(name = "asm_tree", srcs = glob(["fabric/asm-tree-*.jar"]))
 filegroup(name = "fabric_libraries", srcs = glob(["fabric/*.jar"]))
 filegroup(name = "neoforge_libraries", srcs = glob(["neoforge/*.jar"]))
 filegroup(name = "fabric_api", srcs = glob(["api/*.jar"]))
@@ -81,7 +89,74 @@ _game_repository = repository_rule(
     },
 )
 
-def _minecraft(_ctx):
+def _lighting_api(ctx):
+    version = ctx.attr.version
+    ctx.download(ctx.attr.url, "bundle.jar", sha256 = ctx.attr.sha256)
+    ctx.extract("bundle.jar", "loader", stripPrefix = "META-INF/jars")
+    ctx.extract("loader/lambdynamiclights-" + version + "-neoforge.jar", "api", stripPrefix = "META-INF/jars")
+    ctx.symlink("api/lambdynamiclights-api-" + version + "-mojmap.jar", "lighting-api.jar")
+    ctx.file("BUILD.bazel", 'exports_files(["lighting-api.jar"])')
+
+_lighting_repository = repository_rule(
+    implementation = _lighting_api,
+    attrs = {
+        "sha256": attr.string(mandatory = True),
+        "url": attr.string(mandatory = True),
+        "version": attr.string(mandatory = True),
+    },
+)
+
+def _client_api(ctx):
+    ctx.download(ctx.attr.url, "module.jar", sha256 = ctx.attr.sha256)
+    jars = ctx.attr.jars
+    if any([path != "self" for path in jars]):
+        ctx.extract("module.jar", "contents")
+    paths = ["module.jar" if path == "self" else "contents/" + path for path in jars]
+    ctx.file("BUILD.bazel", 'filegroup(name = "jars", srcs = %s, visibility = ["//visibility:public"])' % repr(paths))
+
+_client_repository = repository_rule(
+    implementation = _client_api,
+    attrs = {
+        "jars": attr.string_list(default = ["self"]),
+        "sha256": attr.string(mandatory = True),
+        "url": attr.string(mandatory = True),
+    },
+)
+
+def _avatar_releases(ctx):
+    downloads = [
+        ctx.download(url, version + ".jar", sha256 = ctx.attr.checksums[version], block = False)
+        for version, url in ctx.attr.urls.items()
+    ]
+    for download in downloads:
+        download.wait()
+    ctx.file("BUILD.bazel", 'filegroup(name = "releases", srcs = glob(["*.jar"]), visibility = ["//visibility:public"])')
+
+_avatar_repository = repository_rule(
+    implementation = _avatar_releases,
+    attrs = {
+        "urls": attr.string_dict(mandatory = True),
+        "checksums": attr.string_dict(mandatory = True),
+    },
+)
+
+def _minecraft(ctx):
+    pins = json.decode(ctx.read(Label("//game:artifacts.lock.json")))
+    for name, versions in pins["avatars"].items():
+        _avatar_repository(
+            name = name,
+            urls = {version: spec["url"] for version, spec in versions.items()},
+            checksums = {version: spec["sha256"] for version, spec in versions.items()},
+        )
+    for name, spec in pins["extensions"].items():
+        _client_repository(name = name, **spec)
+
+    _lighting_repository(
+        name = "lambdynamiclights_api",
+        version = "4.8.7+1.21.5",
+        url = "https://cdn.modrinth.com/data/yBW8D80W/versions/1DmwErAj/lambdynamiclights-4.8.7%2B1.21.5.jar",
+        sha256 = "36e1f02c30e36cfdbb7ad75c56c644df91c828eccf84c64c90b884139eb7fd74",
+    )
     http_file(
         name = "fabric_loader",
         downloaded_file_path = "fabric-loader.jar",

@@ -10,6 +10,9 @@ modId = "mcgltf"
 version = "${version}"
 displayName = "MCglTF"
 
+[[modproperties.mcgltf."yumi:entrypoints"."lambdynlights:initializer"]]
+value = "github.micheanl.mcgltf.LambLights"
+
 [[dependencies.mcgltf]]
 modId = "minecraft"
 type = "required"

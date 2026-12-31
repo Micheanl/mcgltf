@@ -22,18 +22,26 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 mod accessor;
 mod animation;
+mod atlas;
+mod bounds;
 mod deformation;
 mod document;
 mod draco;
+mod entity;
 mod ffi;
 mod geometry;
 mod json;
+mod lighting;
 mod material;
+mod meshlet;
 mod meshopt;
 mod pose;
+mod rig;
 mod scene;
+mod spring;
 mod surface;
 mod texture;
+mod voice;
 
 pub use animation::Animation;
 pub use document::Resolver;

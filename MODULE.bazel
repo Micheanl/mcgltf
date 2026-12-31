@@ -52,13 +52,6 @@ use_repo(crate, "crates")
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 
 http_file(
-    name = "joml",
-    downloaded_file_path = "joml.jar",
-    sha256 = "cac9f22f83a7aa33eebda73c16ff5261e3cb4911b6bafcf4c79ea486099d0c9a",
-    url = "https://libraries.minecraft.net/org/joml/joml/1.10.5/joml-1.10.5.jar",
-)
-
-http_file(
     name = "tiny_remapper",
     downloaded_file_path = "tiny-remapper.jar",
     sha256 = "ca93f562ab05daea928c7b89a355188c068d6154c9f7f485e8704dbaf35bfd44",
@@ -68,7 +61,37 @@ http_file(
 minecraft = use_extension("//game:repositories.bzl", "minecraft")
 use_repo(
     minecraft,
+    "accessories",
+    "accessories_1_21_10",
+    "accessories_1_21_3",
+    "accessories_1_21_5",
+    "automobility",
+    "avatars_fabric_1_21_1",
+    "avatars_neoforge_1_21_1",
+    "avatars_neoforge_26_1_2",
+    "bbs",
+    "bbs_1_21_11",
+    "bbs_legacy",
+    "coloredlight",
+    "contraption_lights",
+    "create",
+    "distant_horizons",
+    "distant_horizons_1_21_7",
+    "entity_model_features",
+    "entity_texture_features",
+    "entityculling",
+    "error_prone",
     "fabric_loader",
+    "figura",
+    "flashback",
+    "flywheel",
+    "geckolib",
+    "geckolib_1_21_11",
+    "geckolib_26_1",
+    "immediatelyfast",
+    "j2objc_annotations",
+    "lambdynamiclights_api",
+    "maven_artifact",
     "mc_1.21.1",
     "mc_1.21.10",
     "mc_1.21.11",
@@ -87,6 +110,31 @@ use_repo(
     "mc_26.3",
     "mc_26.4",
     "mc_26.4.1",
+    "moreculling",
+    "moreculling_1_21_2",
+    "obsidianui",
+    "player_animations",
+    "player_animations_26_1",
+    "player_animator",
+    "player_animator_1_21_3",
+    "replaymod",
+    "ryoamiclights",
+    "sable",
+    "sodium",
+    "sodium_26_3",
+    "sodium_26_4",
+    "sodium_dynamic_lights",
+    "sodium_dynamic_lights_1_21_4",
+    "spark",
+    "superb_warfare",
+    "tacz",
+    "trinkets",
+    "vehicles",
+    "vehicles_26_1",
+    "veil",
+    "voicechat",
+    "wick",
+    "yes_steve_model",
 )
 
 intellij = use_repo_rule("//ide/idea:sdk.bzl", "intellij_sdk")
@@ -112,6 +160,20 @@ http_file(
     downloaded_file_path = "iris.jar",
     sha256 = "86b1bc1c18d1ea41d2a752a35ec1f1b4bf2fc0f5c957fda5895ba1fcc247f51d",
     url = "https://cdn.modrinth.com/data/YL57xq9U/versions/nBF8yX1c/iris-fabric-1.12.5%2Bmc26.4.1.jar",
+)
+
+http_file(
+    name = "iris_1_21_1",
+    downloaded_file_path = "iris.jar",
+    sha256 = "60d5f8bf52f25e9986440f4a4270a6bd986d9cff994510e1108ac1547063b314",
+    url = "https://cdn.modrinth.com/data/YL57xq9U/versions/KduFYu4t/iris-neoforge-1.8.14-beta.1%2Bmc1.21.1.jar",
+)
+
+http_file(
+    name = "iris_26_2",
+    downloaded_file_path = "iris.jar",
+    sha256 = "f1f7ab57c974d193ba33aa285864a0ded949216f402116fceaf4dc7739b4dd7c",
+    url = "https://cdn.modrinth.com/data/YL57xq9U/versions/gxZWWnKH/iris-fabric-1.11.4%2Bmc26.2.jar",
 )
 
 http_file(

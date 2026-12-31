@@ -10,12 +10,15 @@ ACTIONS = {
     "Open latest capture in RenderDoc": "run {target}/client -- --open-renderdoc",
     "Wait for debugger on localhost:5005": "run {target}/client -- --debug",
     "Record with Java Flight Recorder": "run {target}/client -- --jfr",
+    "Profile with Tracy": "run {target}/client -- --tracy",
+    "Record with perf on Linux": "run {target}/client -- --perf",
 }
 
 TARGETS = {"All releases": {"Package jars": "build //:release"}} | {
     "{} · {}".format(game, loader): {
         action: command.format(target = "//" + package + ":" + game)
         for action, command in (ACTIONS if package else {"Build jars": "build {target}"}).items()
+        if game != "1.21.1" or not command.endswith("--tracy")
     }
     for game in reversed(RELEASES.keys())
     for loader, package in [

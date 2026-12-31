@@ -6,7 +6,9 @@
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
-    "client": ["github.micheanl.mcgltf.fabric.client.Main"]
+    "voicechat": ["github.micheanl.mcgltf.compat.VoiceChat"],
+    "client": ["github.micheanl.mcgltf.fabric.client.Main"],
+    "lambdynlights:initializer": ["github.micheanl.mcgltf.LambLights"]
   },
   "mixins": [
     { "config": "mcgltf.mixins.json", "environment": "client" },

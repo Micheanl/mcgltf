@@ -1,0 +1,78 @@
+#version 430 core
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(rgba16f, binding = 0) writeonly uniform image2D destination;
+layout(binding = 0) uniform sampler2D worldColor;
+
+uniform vec4 skyZenith;
+uniform vec4 skyHorizon;
+uniform vec4 sunDirVis;
+uniform vec4 twilight;
+uniform mat4 worldToPrevClip;
+uniform int packEncoding;
+uniform int hasWorldFrame;
+
+const float PI = 3.14159265359;
+
+vec3 toLinear(vec3 c) {
+    return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThanEqual(c, vec3(0.04045)));
+}
+
+vec3 decodePackColor(vec3 c) {
+    if (packEncoding == 1) {
+        return c * c * 4.0;
+    }
+    if (packEncoding == 2) {
+        return max(c, vec3(0.0)) * 4.0;
+    }
+    if (packEncoding == 3) {
+        return pow(max(c, vec3(0.0)), vec3(2.2));
+    }
+    return toLinear(c);
+}
+
+vec3 proceduralSky(vec3 dir) {
+    vec3 zenith = toLinear(max(skyZenith.rgb, vec3(0.0)));
+    vec3 horizon = mix(toLinear(max(skyHorizon.rgb, vec3(0.0))), zenith, skyHorizon.w);
+    vec3 sunset = toLinear(max(twilight.rgb, vec3(0.0)));
+    float vertical = smoothstep(-0.03, 0.48, dir.y);
+    float dusk = twilight.w * max(0.0, dir.x * (sunDirVis.x >= 0.0 ? 1.0 : -1.0));
+    vec3 fog = mix(horizon, sunset, dusk * (1.0 - skyHorizon.w));
+    vec3 color = mix(fog, zenith, vertical);
+    if (skyZenith.w > 0.5) {
+        vec3 sun = normalize(sunDirVis.xyz);
+        float solar = max(dot(dir, sun), 0.0);
+        float lunar = max(dot(dir, -sun), 0.0);
+        vec3 sunTint = mix(vec3(1.0, 0.92, 0.79), sunset, twilight.w);
+        color += sunTint * (sunDirVis.w * (0.25 * pow(solar, 8.0) + 1.8 * pow(solar, 96.0)));
+        color += vec3(0.42, 0.58, 0.95) * (0.06 * (1.0 - sunDirVis.w * 0.5) * pow(lunar, 12.0));
+    }
+    float slope = clamp(1.0 + dir.y, 0.0, 1.0);
+    vec3 ground = horizon * mix(0.14, 0.52, slope * slope * slope * slope);
+    return mix(ground, color, smoothstep(-0.09, 0.01, dir.y));
+}
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(destination);
+    if (any(greaterThanEqual(pixel, size))) return;
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(size);
+    float theta = uv.y * PI;
+    float phi = (uv.x - 0.5) * (2.0 * PI);
+    vec3 dir = vec3(sin(theta) * cos(phi), cos(theta), sin(theta) * sin(phi));
+    vec3 radiance = proceduralSky(dir);
+    if (hasWorldFrame != 0) {
+        vec4 clip = worldToPrevClip * vec4(dir * 64.0, 1.0);
+        if (clip.w > 0.01) {
+            vec2 screenUv = clip.xy / clip.w * 0.5 + 0.5;
+            float edge = 0.5 - max(abs(screenUv.x - 0.5), abs(screenUv.y - 0.5));
+            if (edge > 0.0) {
+                vec3 captured = decodePackColor(textureLod(worldColor, screenUv, 2.0).rgb);
+                captured = clamp(captured, vec3(0.0), vec3(16.0));
+                float blend = smoothstep(0.0, 0.14, edge);
+                radiance = mix(radiance, captured, blend * 0.85);
+            }
+        }
+    }
+    imageStore(destination, pixel, vec4(clamp(radiance, vec3(0.0), vec3(64.0)), 1.0));
+}

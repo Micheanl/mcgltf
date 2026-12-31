@@ -14,6 +14,21 @@ pub struct Texture {
 }
 
 impl Texture {
+    fn sampling(&self) -> f32 {
+        let wrap = |mode| match mode {
+            33071 => 1u32,
+            33648 => 2,
+            _ => 0,
+        };
+        let min_linear = matches!(self.min_filter, 9729 | 9985 | 9987);
+        let mag_linear = self.mag_filter == 9729;
+        let flags = wrap(self.wrap_s)
+            | (wrap(self.wrap_t) << 2)
+            | (u32::from(min_linear) << 4)
+            | (u32::from(mag_linear) << 5);
+        (flags + 1) as f32
+    }
+
     pub(crate) fn load(root: &Value, entry: &Value) -> Result<Self> {
         let source = entry
             .extension("KHR_texture_basisu")
@@ -54,7 +69,7 @@ pub(crate) fn image(doc: &Document<'_>, entry: &Value) -> Result<ImageData> {
     texture::load(&bytes, doc)
 }
 
-pub const MAPS: [&str; 21] = [
+pub const MAPS: [&str; 23] = [
     "pbrMetallicRoughness/baseColorTexture",
     "pbrMetallicRoughness/metallicRoughnessTexture",
     "normalTexture",
@@ -76,6 +91,8 @@ pub const MAPS: [&str; 21] = [
     "extensions/KHR_materials_diffuse_transmission/diffuseTransmissionColorTexture",
     "extensions/KHR_materials_pbrSpecularGlossiness/specularGlossinessTexture",
     "extensions/KHR_materials_retroreflection/retroreflectionTexture",
+    "extensions/KHR_materials_scatter/scatterStrengthTexture",
+    "extensions/KHR_materials_scatter/multiscatterColorTexture",
 ];
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -86,7 +103,7 @@ pub struct TextureMap {
     pub rotation: f32,
     pub uv: f32,
     pub texture: f32,
-    pub padding: f32,
+    pub sampling: f32,
 }
 
 impl Default for TextureMap {
@@ -97,20 +114,19 @@ impl Default for TextureMap {
             rotation: 0.,
             uv: 0.,
             texture: -1.,
-            padding: 0.,
+            sampling: 0.,
         }
     }
 }
 
 impl TextureMap {
-    fn load(info: &Value, textures: usize) -> Result<Self> {
+    fn load(info: &Value, textures: &[Texture]) -> Result<Self> {
         let id = info.id("index")?;
-        if id >= textures {
-            return Err(Error::Input);
-        }
+        let sampler = textures.get(id).ok_or(Error::Input)?;
         let mut uv = info.uint("texCoord", 0)?;
         let mut map = Self {
             texture: id as f32,
+            sampling: sampler.sampling(),
             ..Self::default()
         };
         if let Some(transform) = info.extension("KHR_texture_transform") {
@@ -119,8 +135,8 @@ impl TextureMap {
             map.scale = transform.vec_or("scale", [1.; 2])?;
             map.rotation = transform.float("rotation", 0.)?;
         }
-        if uv > 1 {
-            return Err(Error::Unsupported);
+        if uv > 1 << f32::MANTISSA_DIGITS {
+            return Err(Error::Capacity);
         }
         map.uv = uv as f32;
         Ok(map)
@@ -179,7 +195,8 @@ material_fields! {
     44 => "extensions/KHR_materials_diffuse_transmission/diffuseTransmissionColorFactor", [1.; 3];
     48 => "extensions/KHR_materials_pbrSpecularGlossiness/specularFactor", [1.; 3];
     51 => "extensions/KHR_materials_pbrSpecularGlossiness/glossinessFactor", [1.];
-    52 => "extensions/KHR_materials_scatter/scatterColorFactor", [1.; 3];
+    52 => "extensions/KHR_materials_scatter/multiscatterColorFactor", [1.; 3];
+    55 => "extensions/KHR_materials_scatter/scatterAnisotropy", [0.];
 }
 
 fn at<'a>(item: &'a Value, path: &str) -> Option<&'a Value> {
@@ -205,6 +222,9 @@ pub(crate) fn property(path: &str) -> Option<(usize, usize)> {
     if path == "extensions/KHR_materials_pbrSpecularGlossiness/diffuseFactor" {
         return Some((0, 4));
     }
+    if path == "extensions/KHR_materials_scatter/scatterColorFactor" {
+        return Some((52, 3));
+    }
     PROPERTIES
         .iter()
         .find(|(field, _, _)| path == *field)
@@ -212,7 +232,7 @@ pub(crate) fn property(path: &str) -> Option<(usize, usize)> {
 }
 
 impl Material {
-    pub(crate) fn load(item: &Value, textures: usize) -> Result<Self> {
+    pub(crate) fn load(item: &Value, textures: &[Texture]) -> Result<Self> {
         let mut factors = [0.; 56];
         for &(field, offset, default) in PROPERTIES {
             let value = at(item, field);
@@ -222,6 +242,12 @@ impl Material {
                 Some(value) if default.len() == 1 => values[0] = value.number()?,
                 Some(value) => value.read_floats(values)?,
             }
+        }
+        if let Some(scatter) = item.extension("KHR_materials_scatter")
+            && scatter.get("multiscatterColorFactor").is_none()
+            && let Some(color) = scatter.get("scatterColorFactor")
+        {
+            color.read_floats(&mut factors[52..55])?;
         }
         factors[13] = match item.text("alphaMode").unwrap_or("OPAQUE") {
             "OPAQUE" => 0.,

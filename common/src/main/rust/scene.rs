@@ -30,6 +30,7 @@ pub(crate) fn rotation(value: [f32; 4]) -> Result<Quat> {
 
 pub struct Node {
     pub name: String,
+    pub role: Option<String>,
     pub parent: Option<usize>,
     pub visible: bool,
     pub children: Vec<usize>,
@@ -58,6 +59,12 @@ pub struct Light {
     pub name: String,
     pub kind: u32,
     pub parameters: [f32; 8],
+}
+
+impl Light {
+    pub const DIRECTIONAL: u32 = 0;
+    pub const POINT: u32 = 1;
+    pub const SPOT: u32 = 2;
 }
 
 pub(crate) struct Skin {
@@ -217,9 +224,9 @@ fn lights(root: &Value) -> Result<Vec<Light>> {
         .iter()
         .map(|item| {
             let kind = match item.text("type") {
-                Some("directional") => 0,
-                Some("point") => 1,
-                Some("spot") => 2,
+                Some("directional") => Light::DIRECTIONAL,
+                Some("point") => Light::POINT,
+                Some("spot") => Light::SPOT,
                 _ => return Err(Error::Input),
             };
             let [r, g, b] = item.vec_or("color", [1.; 3])?;
@@ -258,9 +265,9 @@ impl Model {
         let mut materials = root
             .list("materials")?
             .iter()
-            .map(|m| Material::load(m, textures.len()))
+            .map(|m| Material::load(m, &textures))
             .collect::<Result<Vec<_>>>()?;
-        materials.push(Material::load(&Value::default(), textures.len())?);
+        materials.push(Material::load(&Value::default(), &textures)?);
         let variants = match root.extension("KHR_materials_variants") {
             Some(ext) => ext.list("variants")?.iter().map(name).collect(),
             None => Vec::new(),
@@ -336,6 +343,12 @@ impl Model {
             nodes.push(Node {
                 visible,
                 name: name(item),
+                role: item
+                    .get("extras")
+                    .and_then(|extras| extras.get("mcgltf"))
+                    .and_then(|v| v.as_str().or_else(|| v.text("role")))
+                    .filter(|role| !role.is_empty())
+                    .map(str::to_owned),
                 parent: None,
                 children: ids(item, "children", entries.len())?,
                 mesh,

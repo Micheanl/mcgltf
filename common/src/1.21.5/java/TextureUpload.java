@@ -16,6 +16,7 @@ final class TextureUpload {
             throw new IllegalStateException("The animation texture has been released");
         }
         long address = image.getPointer();
+        if (address == MemoryUtil.NULL) throw new IllegalStateException("Image storage has been released");
         return MemoryUtil.memByteBuffer(address, image.getWidth() * image.getHeight() * 4);
     }
 

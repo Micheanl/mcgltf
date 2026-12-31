@@ -558,5 +558,365 @@
     "org/ow2/asm/asm-tree/9.10.1/asm-tree-9.10.1.jar": "3dfb0d5b6a106cd40b5b250e39935fbf2f927f4477546a5369a3ac609cf0506b",
     "org/ow2/asm/asm-util/9.10.1/asm-util-9.10.1.jar": "1bb99d091fba2597dc6d51193e9bbcf0d8447e7ed96bd8f0198b18152f09655c",
     "net/fabricmc/sponge-mixin/0.17.5+mixin.0.8.7/sponge-mixin-0.17.5+mixin.0.8.7.jar": "03f0065023bfc3045d71bfb99872451d9ad5a0800a5a0dac34ab8c7d5c134f5d"
+  },
+  "avatars": {
+    "avatars_fabric_1_21_1": {
+      "2.3.2-RR1KhE8b": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/RR1KhE8b/yesstevemodel-fabric-1.21.1-2.3.2-soundfix.jar",
+        "sha256": "ae96ba871ecfdd3885ed63157246b5cfc8dee3ecf094f43ae93ca7b2a437360a"
+      },
+      "2.3.2-ZICNRLfA": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/ZICNRLfA/yesstevemodel-fabric-1.21.1-2.3.2-hotfix.jar",
+        "sha256": "75c1b89c83d2208c9dc0062b9df51d71b138e9de83c0024f10671324a71fd8f9"
+      },
+      "2.4.0-nkiXUNn8": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/nkiXUNn8/yesstevemodel-fabric-1.21.1-2.4.0-release.jar",
+        "sha256": "e85f319251ad3c3791045b03e58948970e6c248eee910a71f0539af333b62c26"
+      },
+      "2.4.1-1cHRrrpZ": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/1cHRrrpZ/yesstevemodel-fabric-1.21.1-2.4.1-release.jar",
+        "sha256": "ec51cfae84d219a45fac5098a31bfe980bcb7c2d8b413e8fffbd05a411a85680"
+      },
+      "2.5.0-kUaC0sA1": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/kUaC0sA1/ysm-2.5.0-fabric%2Bmc1.21.1-release.jar",
+        "sha256": "42ba52d9dd4761e68254480e15abd77ba3ebfe261ce8ff12998530d1ad441a54"
+      },
+      "2.5.1-I4T9J4du": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/I4T9J4du/ysm-2.5.1-fabric%2Bmc1.21.1-release.jar",
+        "sha256": "0c5d2088ae4bdf0c908ac01d4950a51ab2c4955baa099b52d8a05b1a33896de1"
+      },
+      "2.5.2-9gCrv5hX": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/9gCrv5hX/ysm-2.5.2-fabric%2Bmc1.21.1-release.jar",
+        "sha256": "1771f6f2bba5f715217ce5aeec4418465f83dc2dbe6bc53d6b7f91df284419ea"
+      },
+      "2.5.3-pTVoY5Gd": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/pTVoY5Gd/ysm-2.5.3-fabric%2Bmc1.21.1-release.jar",
+        "sha256": "015633be44e54f25ad571b89fa09ff372725a70751c2efcc83ff092d552be24f"
+      },
+      "2.6.0-bcK8N99N": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/bcK8N99N/ysm-2.6.0-fabric%2Bmc1.21.1-release.jar",
+        "sha256": "36edaca7edbd5733b248d74dbf7c7a2be8bc63b61ea5244cd02326ce312c749c"
+      },
+      "2.6.1-Zqw4AFmA": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/Zqw4AFmA/ysm-2.6.1-fabric%2Bmc1.21.1-release.jar",
+        "sha256": "d4bbbb059eeff65b3bcc26dc8cbb5ca8bfb92f345c3cfab211953dd147e011f0"
+      },
+      "2.6.2-vsaCZM0r": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/vsaCZM0r/ysm-2.6.2-fabric%2Bmc1.21.1-release.jar",
+        "sha256": "d01d0c27304fbdf6b4d52a7584daaa7f911212caf9ab104f5188376aefb88760"
+      },
+      "2.6.3-AGF9m4RS": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/AGF9m4RS/ysm-2.6.3-fabric%2Bmc1.21.1-release.jar",
+        "sha256": "f66652b5a90b34f0a0f938488dd41b092930634c54b03b8345e6fd16e58d880c"
+      },
+      "2.6.4-vSV2uMfq": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/vSV2uMfq/ysm-2.6.4-fabric%2Bmc1.21.1-release.jar",
+        "sha256": "f1b847c722c9743e05748ef048123b075ae47d6145b21c75a2cb7262a32a0569"
+      },
+      "2.6.5-eGOUtHWJ": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/eGOUtHWJ/ysm-2.6.5-fabric%2Bmc1.21.1-release.jar",
+        "sha256": "a66b7265a2761d639c48f61a64179206adf5d81c38f360763fc8275a0fec9fa5"
+      }
+    },
+    "avatars_neoforge_1_21_1": {
+      "2.2.2-VxVIRp2p": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/VxVIRp2p/yesstevemodel-neoforge-1.21-2.2.2.jar",
+        "sha256": "eecce8118dc6dddc69ef6ed6aa44ec360eaf3e3b5386385a2c6739928728e0b4"
+      },
+      "2.3.2-YUNxhMdq": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/YUNxhMdq/yesstevemodel-neoforge-1.21-2.3.2-hotfix.jar",
+        "sha256": "89fb9c4163fb3fa428841a71b3f3aec06c0d05a883c0907d1866a3f9eeb2fa65"
+      },
+      "2.4.0-j2dRkLlH": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/j2dRkLlH/yesstevemodel-neoforge-1.21-2.4.0-hotfix.jar",
+        "sha256": "63b9bc723b2902b69af3987531bf57a52783648a152c1662b468b5f84952d456"
+      },
+      "2.4.0-qgZYIpLO": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/qgZYIpLO/yesstevemodel-neoforge-1.21-2.4.0-release.jar",
+        "sha256": "4bc3d2fffee081229dc85f00dca13f2a015401e2c1b210b3076dc52c2f551863"
+      },
+      "2.4.1-J8adMI9b": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/J8adMI9b/yesstevemodel-neoforge-1.21-2.4.1-release.jar",
+        "sha256": "5afb5b7a616cb237736622adf5349f10c145f7472dd10186c48ca5251ca36159"
+      },
+      "2.5.0-E4XYB2II": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/E4XYB2II/ysm-2.5.0-neoforge%2Bmc1.21.1-release.jar",
+        "sha256": "cdfe59100c08d4b1eb18c517778a51815757db52925a68c75e9977f6195e6fe1"
+      },
+      "2.5.1-ODG4m688": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/ODG4m688/ysm-2.5.1-neoforge%2Bmc1.21.1-release.jar",
+        "sha256": "ed2d8b3005c90f9617080f57aedc39fceb8c9e1001ce8c21209b4aa0bed576f5"
+      },
+      "2.5.2-pnv6UGY9": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/pnv6UGY9/ysm-2.5.2-neoforge%2Bmc1.21.1-release.jar",
+        "sha256": "8a6cd41addb010e8cda97fe74b5b8e4287fe9175d0e6622c6d0c1471685eacb9"
+      },
+      "2.5.3-W3Wrogcg": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/W3Wrogcg/ysm-2.5.3-neoforge%2Bmc1.21.1-release.jar",
+        "sha256": "1f7199a1b3e9a673a091e8210c548ea2a3d10fc4ef3cb8634b4ab5f55dd5f14d"
+      },
+      "2.6.0-EUj0kHse": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/EUj0kHse/ysm-2.6.0-neoforge%2Bmc1.21.1-release.jar",
+        "sha256": "040bdc9c4394f12e2cae4c31476d169d4f3395c61b67dc1ed83ed63565d6bc8c"
+      },
+      "2.6.1-8tJt8sKo": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/8tJt8sKo/ysm-2.6.1-neoforge%2Bmc1.21.1-release.jar",
+        "sha256": "75048d879320115efa85d4d2dac80a88544fe0bcb997cf58c08a48f265154203"
+      },
+      "2.6.2-1AWGcwFZ": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/1AWGcwFZ/ysm-2.6.2-neoforge%2Bmc1.21.1-release.jar",
+        "sha256": "39d02509edd5bdb2386be01e2e5ad01aee117b92879194502afc015f3e3810c2"
+      },
+      "2.6.3-yLfwunzP": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/yLfwunzP/ysm-2.6.3-neoforge%2Bmc1.21.1-release.jar",
+        "sha256": "56b0f4c1e6f08cda178fa279b3f6a0062cbe4de644eb95ef812155641123a617"
+      },
+      "2.6.4-CWX95o44": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/CWX95o44/ysm-2.6.4-neoforge%2Bmc1.21.1-release.jar",
+        "sha256": "967c1262805827c1e1ee7ef8b0994b92930da8334021487fee2c40d9ad893e55"
+      },
+      "2.6.5-HZWaR0LY": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/HZWaR0LY/ysm-2.6.5-neoforge%2Bmc1.21.1-release.jar",
+        "sha256": "b285c73d4ec010d9a9be3c53c1bee890cf269645be5f1bcf1c27a2e8e82807cb"
+      }
+    },
+    "avatars_neoforge_26_1_2": {
+      "2.6.5-1rPJlKDJ": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/1rPJlKDJ/ysm-2.6.5-neoforge%2Bmc26.1-hotfix.jar",
+        "sha256": "4e3dc02f4a0a3719422e7760036aee942755379e68c4e1a0a465fe7a820fc9b8"
+      },
+      "2.6.5-78uaGTwW": {
+        "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/78uaGTwW/ysm-2.6.5-neoforge%2Bmc26.1-release.jar",
+        "sha256": "98f6aa62754d19e6deccfc7f3a56783de8c2d11e429be0cb357caa85690e2ea3"
+      }
+    }
+  },
+  "extensions": {
+    "accessories": {
+      "url": "https://cdn.modrinth.com/data/jtmvUHXj/versions/dy9BbDEy/accessories-neoforge-1.1.0-beta.54%2B1.21.1.jar",
+      "sha256": "cbecac21acbaf323349afa263b22cda67c3e836f928f6cf3f951ba460c196d15"
+    },
+    "accessories_1_21_10": {
+      "url": "https://cdn.modrinth.com/data/jtmvUHXj/versions/Lp7d65h7/accessories-neoforge-1.4.3-beta%2B1.21.10.jar",
+      "sha256": "fe250c1a6926595050d84494c031121c922cb314b04efaf522fbb856d86511e6"
+    },
+    "accessories_1_21_3": {
+      "url": "https://cdn.modrinth.com/data/jtmvUHXj/versions/un0ofaj0/accessories-neoforge-1.2.4-beta%2B1.21.2.jar",
+      "sha256": "2abc8328410dac31ddb1b4ce3be7b419547b14cb2445f099223b690c7d1b1107"
+    },
+    "accessories_1_21_5": {
+      "url": "https://cdn.modrinth.com/data/jtmvUHXj/versions/JPgeEqPx/accessories-neoforge-1.3.4-beta%2B1.21.5.jar",
+      "sha256": "84e7c23ee418bcad80ffefc3192e26edb1f5eb2270954932e2703770404cc457"
+    },
+    "automobility": {
+      "url": "https://cdn.modrinth.com/data/rqIsPf9F/versions/PHugwn1A/automobility-0.5.0.h%2B1.21.1-neoforge.jar",
+      "sha256": "222d5d46d2bce2053def8af0859f9c5fe030a2c58d3fbaf6bd28af5442f12f05"
+    },
+    "bbs": {
+      "url": "https://cdn.modrinth.com/data/ZeRO0IDA/versions/fY89JLFA/bbs-2.7-1.21.1.jar",
+      "sha256": "ff278c7990c31e4a4e321327c0e09015c4264c7d54f4f41b8183e2f3715e23e9"
+    },
+    "bbs_1_21_11": {
+      "url": "https://cdn.modrinth.com/data/ZeRO0IDA/versions/EwbK2XQL/bbs-2.7-1.21.11.jar",
+      "sha256": "66a9409d105259d551ef925c1ad78d0bd4a151f0766ada0e06e2651676fa8d23"
+    },
+    "bbs_legacy": {
+      "url": "https://cdn.modrinth.com/data/ZeRO0IDA/versions/i8Y1TLyq/bbs-2.5-1.21.1.jar",
+      "sha256": "284d0776b0e4c120006e77ba82a5341b0c4c4e3e1eed9f2b28b1a6c353c63bb5"
+    },
+    "coloredlight": {
+      "url": "https://cdn.modrinth.com/data/RdAn1ADa/versions/ghpz1xvI/coloredlight-neoforge-1.1.8%2Bmc1.21-1.21.1.jar",
+      "sha256": "f2c3585265f64a8c3501c73dd5718f30bca3757679116822a7a63b730f1ef055"
+    },
+    "contraption_lights": {
+      "url": "https://cdn.modrinth.com/data/gUdYw8o3/versions/QkXfeIGz/contraption-lights-neoforge-1.21.1-1.6.3.jar",
+      "sha256": "22b907430e5c72210b77117c48e09a5797e75960fa22debde95ce761bb587e48"
+    },
+    "create": {
+      "url": "https://cdn.modrinth.com/data/LNytGWDc/versions/UjX6dr61/create-1.21.1-6.0.10.jar",
+      "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+      "jars": [
+        "self",
+        "META-INF/jarjar/ponder-neoforge-1.0.82+mc1.21.1.jar"
+      ]
+    },
+    "distant_horizons": {
+      "url": "https://cdn.modrinth.com/data/uCdwusMi/versions/tEprc6zx/DistantHorizons-3.5.0-1.21.1-fabric-neoforge.jar",
+      "sha256": "527a083f9b5e4a1c80409321ac05274fff4c47a0cd30e33ffb9172d9481e0a81"
+    },
+    "distant_horizons_1_21_7": {
+      "url": "https://cdn.modrinth.com/data/uCdwusMi/versions/2mY04ehi/DistantHorizons-2.3.3-b-1.21.7-fabric-neoforge.jar",
+      "sha256": "6af68c9b4c2fc23d0edd8ea7065d7ad90177270bb74de95e834d554bdad791dd"
+    },
+    "entity_model_features": {
+      "url": "https://cdn.modrinth.com/data/4I1XuqiY/versions/u8G9bycc/entity_model_features-3.3.17-1.21-neoforge.jar",
+      "sha256": "98575172d7344b88f7937e9fe7b7ab7e3d407af60b5a5e48b7c60ef0836f2f9a"
+    },
+    "entity_texture_features": {
+      "url": "https://cdn.modrinth.com/data/BVzZfTc1/versions/B3V6gc0V/entity_texture_features-7.2.11-1.21-neoforge.jar",
+      "sha256": "3fd1006be1b25f2d604f2bc4fba8defb3dfa2f40944503be719cd024d8d00553"
+    },
+    "entityculling": {
+      "url": "https://cdn.modrinth.com/data/NNAgCjsB/versions/pp9lpd91/entityculling-neoforge-1.12.3-mc1.21.1.jar",
+      "sha256": "a56939ac00f863e561c6e366561ccab75c30456ec35d15ecf754e5a6fa9571c4",
+      "jars": [
+        "self",
+        "META-INF/jars/TRansition-1.0.29-1.21.1-neoforge-SNAPSHOT.jar"
+      ]
+    },
+    "error_prone": {
+      "url": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.42.0/error_prone_annotations-2.42.0.jar",
+      "sha256": "f282a6488838986b8033bd51888928cff6a59c1050426476553ed2622b89e510"
+    },
+    "figura": {
+      "url": "https://cdn.modrinth.com/data/s9gIPDom/versions/AvgeQoZm/figura-0.1.6%2B1.21.1-neoforge-mc.jar",
+      "sha256": "f379147b52953e8013c27ee5b9d1552618b649f80a0cbe974ed0c6e8de89515c"
+    },
+    "flashback": {
+      "url": "https://cdn.modrinth.com/data/4das1Fjq/versions/nPzvTtsX/Flashback-0.39.10-for-MC1.21.1.jar",
+      "sha256": "34e5b1105a7d5496efaec24c7d64d2343b79fd8fa43f5d29cd948aea0dbd2e62"
+    },
+    "flywheel": {
+      "url": "https://maven.createmod.net/dev/engine-room/flywheel/flywheel-neoforge-1.21.1/1.0.6/flywheel-neoforge-1.21.1-1.0.6.jar",
+      "sha256": "31dda15c205eb596d3b3449ef03f6af7363a6cd35b3da4bfe916b304f9e5337e"
+    },
+    "geckolib": {
+      "url": "https://cdn.modrinth.com/data/8BmcQJ2H/versions/k7D9pAsm/geckolib-neoforge-1.21.1-4.9.6.jar",
+      "sha256": "f1d8bb6beb736d566e1ef5f9cf53ffe32d820668c79ca4599c856c61f4aed9ee"
+    },
+    "geckolib_1_21_11": {
+      "url": "https://cdn.modrinth.com/data/8BmcQJ2H/versions/nBQiv0Og/geckolib-neoforge-1.21.11-5.4.7.jar",
+      "sha256": "d63baa4877cd5209c35251956c6241511e8f9a561901681e1b0cd2f6e17e391d"
+    },
+    "geckolib_26_1": {
+      "url": "https://cdn.modrinth.com/data/8BmcQJ2H/versions/ScUAwGRA/geckolib-neoforge-26.1-5.5.jar",
+      "sha256": "16228ada94bb73c73a65425079ce47a43279da6caa7288327b320cb2f58e0f60"
+    },
+    "immediatelyfast": {
+      "url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/j6uevn1A/ImmediatelyFast-NeoForge-1.13.7%2B1.21.10.jar",
+      "sha256": "47fb307b3d9ae7b1f10eeedf960ba28780740f0ede96acb2742639e0a5823cdf"
+    },
+    "j2objc_annotations": {
+      "url": "https://repo.maven.apache.org/maven2/com/google/j2objc/j2objc-annotations/3.1/j2objc-annotations-3.1.jar",
+      "sha256": "84d3a150518485f8140ea99b8a985656749629f6433c92b80c75b36aba3b099b"
+    },
+    "maven_artifact": {
+      "url": "https://repo.maven.apache.org/maven2/org/apache/maven/maven-artifact/3.8.5/maven-artifact-3.8.5.jar",
+      "sha256": "91172bc294d6eab02fc9f45f4ea01fd0e418962d128cf489abea7b6957d988ee"
+    },
+    "moreculling": {
+      "url": "https://cdn.modrinth.com/data/51shyZVL/versions/ucyxnpWe/moreculling-neoforge-1.21.1-1.0.11.jar",
+      "sha256": "fbde3e7f2d0489c465c6b9f1642e53b9ef9b07126b505ab0193fa8679f0466e1"
+    },
+    "moreculling_1_21_2": {
+      "url": "https://cdn.modrinth.com/data/51shyZVL/versions/3cvtb5VL/moreculling-neoforge-1.21.3-1.1.1.jar",
+      "sha256": "8fa849e638255913921afd29c8832874bf8da1be8b02c1048e76303ff2428647"
+    },
+    "obsidianui": {
+      "url": "https://cdn.modrinth.com/data/E0L8mfJZ/versions/UzYZy4w6/ObsidianUI-neoforge-0.2.9%2Bmc1.21.1.jar",
+      "sha256": "de8a9039a5c0b4148470ec8f19d531f14ef309e573c4464907db2cf70584fcff"
+    },
+    "player_animations": {
+      "url": "https://cdn.modrinth.com/data/ha1mEyJS/versions/ohz9nn2P/PlayerAnimationLibNeoforge-1.1.7%2Bmc.1.21.1.jar",
+      "sha256": "9de519a185070933caf49a2dad91839cd04ac8933ae8df7bcaa86613148a370c"
+    },
+    "player_animations_26_1": {
+      "url": "https://cdn.modrinth.com/data/ha1mEyJS/versions/akwsPdPB/PlayerAnimationLibMerged-1.3.1%2Bmc.26.x.jar",
+      "sha256": "22cdff52da8655583c4e1b01cc645c7a5945b54c45f2d60c91b490ce509c9c0d"
+    },
+    "player_animator": {
+      "url": "https://cdn.modrinth.com/data/gedNE4y2/versions/HJZB6bmA/player-animation-lib-forge-2.0.4%2B1.21.1.jar",
+      "sha256": "dbe5de45f5cd60c0e5e47af14e6d564534a98456e973cf670cb881f6938eee92"
+    },
+    "player_animator_1_21_3": {
+      "url": "https://cdn.modrinth.com/data/gedNE4y2/versions/D2xFNpNT/player-animation-lib-forge-2.0.2%2B1.21.3.jar",
+      "sha256": "d42801fcedb1e569889ebf9c34042ab69887f24a861611e08631a738954b1fbd"
+    },
+    "replaymod": {
+      "url": "https://cdn.modrinth.com/data/Nv2fQJo5/versions/DKvQ3lQq/replaymod-1.21-2.6.28.jar",
+      "sha256": "b6ac7feb7f8eeefcbfb90ad3f1a45d8cda8df35005d8a308748adbe4e1652ada"
+    },
+    "ryoamiclights": {
+      "url": "https://cdn.modrinth.com/data/reCfnRvJ/versions/tApwsw9C/RyoamicLights-neoforge-0.2.11%2Bmc1.21.1.jar",
+      "sha256": "0244f5ba19fafd57f7af01c433ce8acf6d94615ae44886a01b173c07929ae628"
+    },
+    "sable": {
+      "url": "https://cdn.modrinth.com/data/T9PomCSv/versions/vmXpTRHT/sable-neoforge-1.21.1-2.0.7.jar",
+      "sha256": "ab8727c58c190263d93c7b2b1f0e2fb0a541a1905ad3b3e999a5c254ee2b7716",
+      "jars": [
+        "self",
+        "META-INF/jarjar/sable-companion-common-1.21.1-1.6.0.jar"
+      ]
+    },
+    "sodium": {
+      "url": "https://cdn.modrinth.com/data/AANobbMI/versions/dfyNHRhw/sodium-neoforge-0.6.13%2Bmc1.21.5.jar",
+      "sha256": "b8e73cfeab2aab173d24fe8b324e13812aed3a550f26b874a61ae3977ba932d7"
+    },
+    "sodium_26_3": {
+      "url": "https://cdn.modrinth.com/data/AANobbMI/versions/oDyChBjA/sodium-neoforge-0.9.4%2Bmc26.3.jar",
+      "sha256": "9410909a8010ce250005bfb671ea89e623e3553c64a2f47785aabc26d1aaf916",
+      "jars": [
+        "META-INF/jarjar/net.caffeinemc.sodium-neoforge-0.9.4+mc26.3-mod.jar"
+      ]
+    },
+    "sodium_26_4": {
+      "url": "https://cdn.modrinth.com/data/AANobbMI/versions/dlZOrj9H/sodium-neoforge-0.9.4%2Bmc26.4.jar",
+      "sha256": "e2180f0e65035f4536b9037cb93fbdfc98f691ca1f5fb94c30096ee81b1a0846",
+      "jars": [
+        "META-INF/jarjar/net.caffeinemc.sodium-neoforge-0.9.4+mc26.4-mod.jar"
+      ]
+    },
+    "sodium_dynamic_lights": {
+      "url": "https://cdn.modrinth.com/data/PxQSWIcD/versions/4cI3bWuZ/sodium_dynamic_lights-2.0.2%2B1.21.1-neoforge.jar",
+      "sha256": "9a8804982bf2f3e3f48b5757f1858100de7a82a5dd538c17d5e7d79d73d6813a"
+    },
+    "sodium_dynamic_lights_1_21_4": {
+      "url": "https://cdn.modrinth.com/data/PxQSWIcD/versions/K1JyJpov/sodiumdynamiclights-neoforge-1.0.10-1.21.4.jar",
+      "sha256": "f076fa9d5957bca9ab4cc9c478ca06368b8b77f3af515fff61815dcd97acffae"
+    },
+    "spark": {
+      "url": "https://cdn.modrinth.com/data/l6YH9Als/versions/v5qtqRQi/spark-1.10.124-neoforge.jar",
+      "sha256": "647e8a81afbe414dba1df4ba15fd06c5d32d4cb544e68828405e8e074c2e16db"
+    },
+    "superb_warfare": {
+      "url": "https://cdn.modrinth.com/data/Cd3DYqzn/versions/pFh4nmfJ/superbwarfare-1.21.1-0.7.1-SNAPSHOT-76009bf5.jar",
+      "sha256": "955c5ff35a63d175250f8956d0e83012af89fb989710248f945d4315a152a905"
+    },
+    "tacz": {
+      "url": "https://cdn.modrinth.com/data/SzzJttH8/versions/ynVt8gti/tacz-neoforge-1.21.1-1.2.0-hotfix2.jar",
+      "sha256": "b7e1ce718ae38d62fa20d50708038265128350c1f9b363c21ca084613c8d6ce1",
+      "jars": [
+        "self",
+        "META-INF/jarjar/simplebedrockmodel-2.6.4-neoforge-mc1.21.1.jar"
+      ]
+    },
+    "trinkets": {
+      "url": "https://cdn.modrinth.com/data/5aaWibi9/versions/JagCscwi/trinkets-3.10.0.jar",
+      "sha256": "349fd2aa8930b232050ee5304db55e4ef738b017971afe7c84acd589a95fda2f"
+    },
+    "vehicles": {
+      "url": "https://cdn.modrinth.com/data/BCzBuhJ5/versions/pape86EI/Immersive-Vehicles-1.21.1-25.0.0.jar",
+      "sha256": "97066ed9a36947ba4cd123b43d8414888b6e0fb3a856b35cc627856ef6cda036"
+    },
+    "vehicles_26_1": {
+      "url": "https://cdn.modrinth.com/data/BCzBuhJ5/versions/mRm1ul5a/Immersive%20Vehicles-26.1-24.0.0.jar",
+      "sha256": "740d394ddebd35ec2feb9a42fe926038ab354b476340cc108d71487355dbd94a"
+    },
+    "veil": {
+      "url": "https://cdn.modrinth.com/data/3KUWeVhG/versions/3ihpPo6I/veil-neoforge-1.21.1-4.6.2.jar",
+      "sha256": "a6bdfc3f71903a6265445621c2661ae86464e8e7d892a9a2bcc03932824a22c7"
+    },
+    "voicechat": {
+      "url": "https://maven.maxhenkel.de/repository/public/de/maxhenkel/voicechat/voicechat-api/2.6.27/voicechat-api-2.6.27.jar",
+      "sha256": "d827114efa4913c2727e8ec92ef4b1473a93a47452f5b05a72e6a3cbacda22ed"
+    },
+    "wick": {
+      "url": "https://cdn.modrinth.com/data/g0DJOFN8/versions/RTmMcL3b/wick-neoforge-1.1.2%2Bmc1.21-1.21.1.jar",
+      "sha256": "dc40de93b5ecc8ee3a005541611467ebb9de59d68bc42929f8cd1c37c390837b"
+    },
+    "yes_steve_model": {
+      "url": "https://cdn.modrinth.com/data/86xjpqqS/versions/HZWaR0LY/ysm-2.6.5-neoforge%2Bmc1.21.1-release.jar",
+      "sha256": "b285c73d4ec010d9a9be3c53c1bee890cf269645be5f1bcf1c27a2e8e82807cb"
+    }
   }
 }

@@ -9,7 +9,7 @@ use std::sync::Once;
 use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
 use zune_jpeg::JpegDecoder;
 
-const MAX_BYTES: usize = 256 << 20;
+pub(crate) const MAX_BYTES: usize = 256 << 20;
 const ETC1S_RRR: u32 = 3;
 const ETC1S_GGG: u32 = 4;
 const UASTC_RRRG: u32 = 5;

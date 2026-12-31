@@ -1,6 +1,36 @@
+load("//game:libraries.bzl", "BBS")
 load("//game:mods.bzl", "mods")
 
 mods(
     name = "fabric",
+    adapters = {version: {"mcgltf:bbs": "github.micheanl.mcgltf.compat.bbs.Entrypoints"} for version in BBS},
     descriptor = "fabric.mod.json",
+    entries = {
+        version: {
+            "bbs-addon": [{
+                "adapter": "mcgltf:bbs",
+                "value": "forms",
+            }],
+            "bbs-client-addon": [{
+                "adapter": "mcgltf:bbs",
+                "value": "studio",
+            }],
+        }
+        for version in BBS
+    },
+    libraries = {
+        "1.21.1": [
+            "//game:annotations",
+            "//game:bbs",
+            "//game:trinkets",
+        ],
+        "1.21.11": [
+            "//game:annotations",
+            "//game:bbs_1_21_11",
+        ],
+    },
+    shared = [
+        "//game:flashback",
+        "//game:replaymod",
+    ],
 )

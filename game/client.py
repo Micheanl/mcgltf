@@ -194,6 +194,12 @@ def prepare(args, manifest, directory):
 
 
 def launch_command(args, manifest, directory, extra):
+    if args.perf and SYSTEM != "linux":
+        sys.exit("perf recording requires Linux")
+    if args.tracy and not any(
+        lib["name"].startswith("com.mojang:jtracy:") for lib in manifest["libraries"]
+    ):
+        sys.exit("This Minecraft release does not include Tracy")
     profile, classpath = prepare(args, manifest, directory)
     values = {
         "classpath": classpath,
@@ -222,7 +228,9 @@ def launch_command(args, manifest, directory, extra):
         )
     if args.jfr:
         jvm.append(f"-XX:StartFlightRecording=settings=profile,filename={capture}.jfr")
-    program = []
+    if args.perf:
+        jvm.append("-XX:+PreserveFramePointer")
+    program = ["--tracy", "--tracyNoImages"] if args.tracy else []
     for options in [manifest["arguments"], profile["arguments"]]:
         jvm.extend(arguments(options.get("jvm", []), values))
         program.extend(arguments(options.get("game", []), values))
@@ -230,6 +238,17 @@ def launch_command(args, manifest, directory, extra):
     if game.startswith("26.") or int(game.split(".")[-1]) >= 9:
         program.append("--offlineDeveloperMode")
     command = [str(args.java), *jvm, profile["mainClass"], *program, *extra]
+    if args.perf:
+        command = [
+            executable("perf"),
+            "record",
+            "--call-graph",
+            "dwarf",
+            "--output",
+            f"{capture}.perf.data",
+            "--",
+            *command,
+        ]
     if args.renderdoc:
         command = [
             executable("renderdoccmd"),
@@ -252,10 +271,12 @@ def main():
     parser.add_argument("pins", type=Path)
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--prepare", action="store_true")
+    action.add_argument("--perf", action="store_true")
     action.add_argument("--renderdoc", action="store_true")
     action.add_argument("--open-renderdoc", action="store_true")
     parser.add_argument("--debug", action="store_true")
     parser.add_argument("--jfr", action="store_true")
+    parser.add_argument("--tracy", action="store_true")
     parser.add_argument("--fabric-loader", type=Path)
     args, extra = parser.parse_known_args()
     args.java = args.java.resolve()

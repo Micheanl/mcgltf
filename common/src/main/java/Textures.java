@@ -1,16 +1,28 @@
 package github.micheanl.mcgltf;
 
+import github.micheanl.mcgltf.compat.MaterialMipmaps;
 import github.micheanl.mcgltf.resources.Identifiers;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import net.minecraft.client.renderer.texture.TextureManager;
 
 final class Textures implements AutoCloseable {
-    record Maps(byte[] color, byte[] normal, byte[] specular) {
-        Maps(ByteBuffer color, ByteBuffer normal, ByteBuffer specular) {
-            this(copy(color), copy(normal), copy(specular));
+    record Maps(byte[] color, byte[] normal, byte[] specular, Map<Material.Channel, byte[]> channels) {
+        static Maps read(Directory directory, boolean extended) {
+            byte[] color = copy(directory.buffer());
+            byte[] normal = copy(directory.buffer());
+            byte[] specular = copy(directory.buffer());
+            if (!extended) return new Maps(color, normal, specular, Map.of());
+            var channels = new EnumMap<Material.Channel, byte[]>(Material.Channel.class);
+            int count = directory.number();
+            var names = Material.Channel.values();
+            for (int i = 0; i < count; i++) channels.put(names[directory.number()], copy(directory.buffer()));
+            return new Maps(color, normal, specular, channels);
         }
 
         private static byte[] copy(ByteBuffer source) {
@@ -22,26 +34,40 @@ final class Textures implements AutoCloseable {
 
     static final class Texture<T> {
         final String path;
-        final RenderLayers layers;
+        private final boolean shader;
+        private RenderLayers layers;
+        private ShaderPacks.Adapter adapter;
+        private Map<Material.Channel, String> channels = Map.of();
         private T state;
         private long frame = -1;
 
         Texture(String path, boolean shader) {
             this.path = path;
-            layers = RenderLayers.create(shader ? path + ".png" : path);
+            this.shader = shader;
         }
 
-        RenderLayers use() {
+        void retain() {
             frame = TextureResources.frame();
+        }
+
+        T state() { return state; }
+
+        RenderLayers layers() {
+            if (layers == null) {
+                layers = RenderLayers.create(shader ? path + ".png" : path);
+            }
             return layers;
         }
     }
 
     private final Map<Long, ArrayList<Texture<ByteBuffer>>> materials = new HashMap<>();
     private final Map<Long, ArrayList<Texture<Integer>>> images = new HashMap<>();
+    private final Map<Integer, Optional<Texture<int[]>>> atlases = new HashMap<>();
+    private final Map<String, Texture<Void>> resources = new HashMap<>();
     private final TextureManager manager;
     private final String prefix;
     private final ShaderFormat format;
+    long pbrBakes;
 
     Textures(TextureManager manager, String prefix, ShaderFormat format) {
         this.manager = manager;
@@ -50,11 +76,12 @@ final class Textures implements AutoCloseable {
     }
 
     // A collector can still reference a layer until the frame has finished.
-    private <T> Texture<T> acquire(Map<Long, ArrayList<Texture<T>>> group, long key, T state, boolean shader) {
+    private <T> Texture<T> acquire(Map<Long, ArrayList<Texture<T>>> group, long key, T state, boolean shader,
+                                   ShaderPacks.Adapter adapter) {
         var slots = group.computeIfAbsent(key, ignored -> new ArrayList<>(1));
         Texture<T> free = null;
         for (var slot : slots) {
-            if (state.equals(slot.state)) {
+            if (state.equals(slot.state) && slot.adapter == adapter) {
                 return slot;
             }
             if (free == null && slot.frame != TextureResources.frame()) {
@@ -69,19 +96,33 @@ final class Textures implements AutoCloseable {
         return free;
     }
 
-    Texture<Integer> vanilla(Model model, int image, int mode, ByteBuffer surface, int base) {
+    Texture<Integer> vanilla(Model model, Material surface, Material.Channel channel, boolean raw) {
+        int textureIndex = surface.textureIndex(channel);
+        int image = textureIndex < 0 ? model.images.size() : model.textures().get(textureIndex).image();
         int count = model.images.size() + 1;
-        long key = switch (mode) {
-            case 1 -> 2L * count + base / Material.SIZE;
-            case 2 -> count + image;
-            default -> image;
-        };
-        int cutoff = switch (mode) {
-            case 1 -> threshold(surface.getFloat(base + 12), surface.getFloat(base + 48));
-            case 2 -> -1;
-            default -> 0;
-        };
-        var texture = acquire(images, key, cutoff, false);
+        int cutoff = -1;
+        if (!raw) {
+            cutoff = channel == Material.Channel.EMISSIVE ? 0 : switch (surface.alphaMode()) {
+                case MASK -> threshold(surface.alpha(), surface.alphaCutoff());
+                case BLEND -> -1;
+                case OPAQUE -> 0;
+            };
+        }
+        long key = cutoff < 0 ? (long) count + image : cutoff == 0 ? image : 2L * count + surface.base() / Material.SIZE;
+        return image(model, image, key, cutoff);
+    }
+
+    String map(Model model, Material surface, Material.Channel channel, boolean enabled, String fallback) {
+        if (!enabled || surface.textureIndex(channel) < 0) {
+            return fallback;
+        }
+        var texture = vanilla(model, surface, channel, true);
+        texture.retain();
+        return texture.path;
+    }
+
+    private Texture<Integer> image(Model model, int image, long key, int cutoff) {
+        var texture = acquire(images, key, cutoff, false, null);
         if (texture.state == null || texture.state != cutoff) {
             var source = image == model.images.size() ? Model.Image.WHITE : model.images.get(image);
             TextureUpload.register(manager, texture.path, source, cutoff);
@@ -104,9 +145,42 @@ final class Textures implements AutoCloseable {
         return low;
     }
 
-    Texture<ByteBuffer> shader(ModelInstance instance, int batchIndex) {
+    Texture<int[]> atlas(ModelInstance instance, int material) {
+        return atlases.computeIfAbsent(material, index -> uploadAtlas(instance, index)).orElse(null);
+    }
+
+    private Optional<Texture<int[]>> uploadAtlas(ModelInstance instance, int index) {
+        var output = Directory.result();
+        var atlas = Bindings.materialAtlas(instance.gpuHandle(), index, PosePipeline.textureLimit(), output);
+        if (atlas == null) throw new IllegalStateException(Directory.error(output));
+        try {
+            var directory = new Directory(output);
+            int width = directory.number();
+            if (width == 0) return Optional.empty();
+            var image = new Model.Image(width, directory.number(), directory.buffer());
+            var texture = new Texture<int[]>(prefix + "atlas/" + index, false);
+            texture.state = new int[Material.Channel.values().length * 4];
+            directory.buffer().asIntBuffer().get(texture.state);
+            directory.finish();
+            TextureUpload.register(manager, texture.path, image, -1);
+            Profiling.current().incrementCounter("mcgltf.atlasBytes", image.pixels().remaining());
+            return Optional.of(texture);
+        } finally {
+            Bindings.releaseAtlas(atlas);
+        }
+    }
+
+    Texture<?> shader(ModelInstance instance, int batchIndex, ShaderPacks.Adapter adapter) {
         var batch = instance.batches.get(batchIndex);
         int material = batch.material();
+        if (adapter == null) {
+            var source = instance.shaderTextures().get(material);
+            if (source != null) {
+                var external = resources.computeIfAbsent(source, path -> new Texture<>(path, false));
+                if (ShaderPacks.irisActive()) MaterialMipmaps.track(manager, LayerTextures.location(source), format);
+                return external;
+            }
+        }
         var surface = instance.surfaces;
         int start = material * Material.SIZE;
         int reference = start + Material.FACTORS * Float.BYTES;
@@ -128,16 +202,17 @@ final class Textures implements AutoCloseable {
             }
         }
         int first = start + (surface.getFloat(start + 52) == 1 ? 12 : 16);
-        var parameters = surface.slice(first, end - first);
-        var texture = acquire(materials, key, parameters, true);
-        if (parameters.equals(texture.state)) {
+        var parameters = adapter == null ? surface.slice(first, end - first) : surface.slice(start, Material.SIZE);
+        var texture = acquire(materials, key, parameters, true, adapter);
+        if (parameters.equals(texture.state) && texture.adapter == adapter) {
             return texture;
         }
-        var maps = instance.bake(batchIndex, format);
+        Profiling.current().incrementCounter("mcgltf.pbrBakes");
+        var maps = instance.bake(batchIndex, format, adapter == null ? 0 : adapter.channels());
+        pbrBakes++;
         var path = texture.path;
         if (texture.state != null) {
-            release(path);
-            texture.state = null;
+            release(texture);
         }
         var color = path + ".png";
         TextureResources.register(color, maps.color);
@@ -145,15 +220,38 @@ final class Textures implements AutoCloseable {
         TextureResources.register(path + "_s.png", maps.specular);
         try {
             manager.getTexture(Identifiers.create(color));
+            if (adapter == null && ShaderPacks.irisActive()) MaterialMipmaps.track(manager, LayerTextures.location(color), format);
+            if (adapter != null) {
+                texture.adapter = adapter;
+                var paths = new EnumMap<Material.Channel, String>(Material.Channel.class);
+                texture.channels = paths;
+                for (var entry : maps.channels.entrySet()) {
+                    String name = path + "_" + entry.getKey().name().toLowerCase(Locale.ROOT) + ".png";
+                    paths.put(entry.getKey(), name);
+                    TextureResources.register(name, entry.getValue());
+                    manager.getTexture(Identifiers.create(name));
+                }
+                texture.layers = adapter.layers().apply(new ShaderPacks.Surface(instance.surface(material).snapshot(),
+                        format, color, path + "_n.png", path + "_s.png", paths));
+            }
             texture.state = ByteBuffer.allocate(parameters.remaining()).put(parameters).flip();
             return texture;
         } catch (RuntimeException | Error e) {
-            release(path);
+            release(texture);
             throw e;
         }
     }
 
-    private void release(String path) {
+    private void release(Texture<?> texture) {
+        var path = texture.path;
+        for (var name : texture.channels.values()) {
+            TextureResources.remove(name);
+            manager.release(Identifiers.create(name));
+        }
+        texture.channels = Map.of();
+        texture.adapter = null;
+        texture.layers = null;
+        texture.state = null;
         TextureResources.remove(path + ".png");
         TextureResources.remove(path + "_n.png");
         TextureResources.remove(path + "_s.png");
@@ -161,7 +259,10 @@ final class Textures implements AutoCloseable {
     }
 
     void clearShaders() {
-        materials.values().forEach(group -> group.forEach(texture -> release(texture.path)));
+        resources.clear();
+        atlases.values().forEach(atlas -> atlas.ifPresent(texture -> manager.release(Identifiers.create(texture.path))));
+        atlases.clear();
+        materials.values().forEach(group -> group.forEach(this::release));
         materials.clear();
     }
 

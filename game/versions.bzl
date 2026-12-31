@@ -29,6 +29,9 @@ RELEASES = {
     "26.4.1": _release(25, "identifier", "0.170.1", "26.4.1.7-beta", "13.0.5"),
 }
 
+def series(version):
+    return [game for game in RELEASES if game == version or game.startswith(version + ".")]
+
 def _layer(name):
     root = "src/" + name + "/java/"
     return {file.removeprefix(root): file for file in native.glob([root + "**/*.java"], allow_empty = True)}
@@ -43,12 +46,13 @@ def sources(game, resources, mixins):
     return [
         file
         for path, file in files.items()
-        if not path.startswith("mixin/") or path.removeprefix("mixin/").removesuffix(".java") in mixins
+        if not path.startswith("compat/") and (not path.startswith("mixin/") or path.removeprefix("mixin/").removesuffix(".java") in mixins)
     ]
 
 def shaders(game):
-    variants = [
-        native.glob(["src/" + version + "/resources/assets/*/shaders/core/**/*.vsh"], allow_empty = True)
-        for version in _versions_through(game)
-    ]
-    return [files for files in variants if files][-1]
+    stages = {}
+    for version in _versions_through(game):
+        core = "src/" + version + "/resources/assets/*/shaders/core/**/"
+        for path in native.glob([core + "*.vsh", core + "*.fsh"], allow_empty = True):
+            stages[path.split("/")[-1]] = path
+    return stages.values()

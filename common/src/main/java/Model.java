@@ -3,6 +3,7 @@ package github.micheanl.mcgltf;
 import com.sun.jna.Pointer;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.util.List;
@@ -49,8 +50,30 @@ public final class Model implements AutoCloseable {
 
     public record Primitive(Topology topology, int material, int vertexCount, int indexCount) {}
 
-    record Mesh(Primitive primitive, int[] vertices, int[] indices) {}
-    record Buffers(Primitive primitive, ByteBuffer vertices, ByteBuffer indices) {}
+    record Attribute(int set, ByteBuffer data) {}
+
+    record Mesh(Primitive primitive, ByteBuffer vertices, IntBuffer indices, int storage, int tangentStorage, int groups, int targets,
+                List<Attribute> coordinates, List<Attribute> colors) {
+        Mesh subset(IntBuffer elements) {
+            var part = new Primitive(primitive.topology, primitive.material, primitive.vertexCount, elements.remaining());
+            return new Mesh(part, vertices, elements.asReadOnlyBuffer(), storage, tangentStorage, groups, targets, coordinates, colors);
+        }
+
+        int slot(int set) {
+            if (set < 2) return set;
+            for (int i = 0; i < coordinates.size(); i++) {
+                if (coordinates.get(i).set == set) return i + 2;
+            }
+            return -1;
+        }
+
+        ByteBuffer color(int set) {
+            if (set > 0) {
+                for (var plane : colors) if (plane.set == set) return plane.data;
+            }
+            return null;
+        }
+    }
     record Image(int width, int height, ByteBuffer pixels) {
         static final Image WHITE = new Image(1, 1, ByteBuffer.allocate(4).putInt(0, -1));
 
@@ -74,6 +97,7 @@ public final class Model implements AutoCloseable {
     private final int defaultScene;
     private final List<Scene> scenes;
     private final List<Node> nodes;
+    private final Rig rig;
     private final List<Animation> animations;
     private final List<String> variants;
     private final List<Camera> cameras;
@@ -82,8 +106,7 @@ public final class Model implements AutoCloseable {
     private final List<Texture> textures;
     private final List<Primitive> primitives;
     final List<Image> images;
-    final List<Buffers> geometry;
-    private final Mesh[] snapshots;
+    final List<Mesh> geometry;
 
     private Model(Pointer handle, Directory data) {
         this.handle = handle;
@@ -91,6 +114,7 @@ public final class Model implements AutoCloseable {
         scenes = data.list(() -> new Scene(data.text(), data.list(data::number)));
         nodes = data.list(() -> new Node(data.text(), data.number(), data.number(), data.number(),
                 data.number(), data.number(), data.list(data::text)));
+        rig = new Rig(this, data);
         animations = data.list(() -> new Animation(data.text(), data.value()));
         variants = data.list(data::text);
         cameras = data.list(() -> new Camera(data.text(), data.number() != 0));
@@ -100,12 +124,11 @@ public final class Model implements AutoCloseable {
         textures = data.list(() -> new Texture(data.number(), data.number(), data.number(),
                 data.number(), data.number()));
         geometry = data.list(() -> readGeometry(data));
-        primitives = geometry.stream().map(Buffers::primitive).toList();
-        snapshots = new Mesh[geometry.size()];
+        primitives = geometry.stream().map(Mesh::primitive).toList();
         data.finish();
     }
 
-    private static Buffers readGeometry(Directory data) {
+    private static Mesh readGeometry(Directory data) {
         var topology = switch (data.number()) {
             case 0 -> Topology.POINTS;
             case 1 -> Topology.LINES;
@@ -114,19 +137,11 @@ public final class Model implements AutoCloseable {
         };
         int material = data.number();
         var vertices = data.buffer();
-        var indices = data.buffer();
-        var info = new Primitive(topology, material, vertices.remaining() / (Geometry.WORDS * Integer.BYTES),
-                indices.remaining() / Integer.BYTES);
-        return new Buffers(info, vertices, indices);
-    }
-
-    // A deferred Minecraft draw may outlive the native instance, so it needs an owned snapshot.
-    synchronized Mesh snapshot(int primitive) {
-        if (snapshots[primitive] == null) {
-            var data = geometry.get(primitive);
-            snapshots[primitive] = new Mesh(data.primitive(), Geometry.words(data.vertices()), Geometry.words(data.indices()));
-        }
-        return snapshots[primitive];
+        var indices = data.buffer().asIntBuffer();
+        var info = new Primitive(topology, material, vertices.remaining() / Geometry.STRIDE, indices.remaining());
+        return new Mesh(info, vertices, indices, data.number(), data.number(), data.number(), data.number(),
+                data.list(() -> new Attribute(data.number(), data.buffer())),
+                data.list(() -> new Attribute(data.number(), data.buffer())));
     }
 
     public static Model load(Path file) throws IOException {
@@ -167,6 +182,17 @@ public final class Model implements AutoCloseable {
         Bootstrap.initialize();
         var result = Directory.result();
         var handle = Bindings.load(data, resolver, result);
+        return open(handle, result);
+    }
+
+    static Model retain(Pointer snapshot) {
+        var result = Directory.result();
+        var handle = Bindings.retainModel(snapshot, result);
+        if (handle == null) throw new IllegalStateException(Directory.error(result));
+        return open(handle, result);
+    }
+
+    private static Model open(Pointer handle, ByteBuffer result) {
         try {
             return new Model(handle, new Directory(result));
         } catch (RuntimeException | Error e) {
@@ -178,6 +204,8 @@ public final class Model implements AutoCloseable {
     public int defaultScene() { return defaultScene; }
     public List<Scene> scenes() { return scenes; }
     public List<Node> nodes() { return nodes; }
+    public Rig rig() { return rig; }
+    public Pose pose() { return new Pose(this); }
     public List<Animation> animations() { return animations; }
     public List<String> variants() { return variants; }
     public List<Camera> cameras() { return cameras; }
@@ -203,16 +231,23 @@ public final class Model implements AutoCloseable {
         }
     }
 
-    public synchronized ModelInstance instantiate(int scene) {
+    public ModelInstance instantiate(int scene) {
+        return instantiate(scene, 1);
+    }
+
+    public synchronized ModelInstance instantiate(int scene, int copies) {
         requireOpen();
+        if (copies < 1) {
+            throw new IllegalArgumentException("Expected at least one placement");
+        }
         Objects.checkIndex(scene, scenes.size());
         var result = Directory.result();
-        var state = Bindings.instantiate(handle, scene, result);
+        var state = Bindings.instantiateMany(handle, scene, copies, result);
         if (state == null) {
             throw new IllegalStateException(Directory.error(result));
         }
         try {
-            return new ModelInstance(this, scene, state, new Directory(result));
+            return new ModelInstance(this, scene, copies, state, new Directory(result));
         } catch (RuntimeException | Error e) {
             Bindings.releaseInstance(state);
             throw e;

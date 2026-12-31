@@ -1,6 +1,39 @@
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
 load("//game:mods.bzl", "mods")
+load("//game:versions.bzl", "series")
+
+expand_template(
+    name = "passenger",
+    out = "26.1/mixin/Passenger.java",
+    substitutions = {"mcinterface1211.": "mcinterface261."},
+    template = "src/1.21.1/java/mixin/Passenger.java",
+)
+
+VEHICLE_SOURCES = [
+    "src/1.21.1/java/compat/ImmersiveVehicles.java",
+    "26.1/mixin/Passenger.java",
+    "src/1.21.1/java/mixin/VehicleParts.java",
+]
+
+SHARED = glob(["src/26.1/java/**/*.java"])
 
 mods(
     name = "neoforge",
     descriptor = "META-INF/neoforge.mods.toml",
+    libraries = {
+        "1.21.1": [
+            "//game:contraption_lights",
+            "//game:create",
+            "//game:error_prone",
+            "//game:flywheel",
+            "//game:lambdynamiclights",
+            "//game:superb_warfare",
+            "//game:tacz",
+            "//game:vehicles",
+        ],
+    } | {version: ["//game:vehicles_26_1"] for version in series("26.1")},
+    sources_by_version = {
+        version: VEHICLE_SOURCES if version == "26.1" else VEHICLE_SOURCES + SHARED
+        for version in series("26.1")
+    },
 )
